@@ -21,7 +21,7 @@
     "react-dom": "^19.2.8",
     "viem": "2.56.1",
     "wagmi": "3.7.7",
-    "zklighter-perps": "1.0.372",
+    "zklighter-perps": "1.0.373",
     "zod": "^4.4.3",
     "zustand": "^5.0.15"
   },

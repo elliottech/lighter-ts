@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+
 import { type Signers, getECDSAPubKeyExpiredAt } from '../..'
 import type { StrategiesServerRegistration } from '../wsProtocol'
 
@@ -36,6 +38,7 @@ export const signRegistrationTx = async (
     apiKeyIndex,
     expiredAt: transactionExpiredAt,
     skipNonce: true,
+    keyType: ApiKeyKeyTypeEnum.Schnorr,
   })
   const { txInfo } = await signers.signChangePubKey({
     accountIndex,
@@ -43,6 +46,7 @@ export const signRegistrationTx = async (
     nonce,
     apiKeyIndex,
     expiredAt: transactionExpiredAt,
+    keyType: ApiKeyKeyTypeEnum.Schnorr,
   })
   const tx = JSON.parse(txInfo) as Record<string, unknown>
   const expiredAt = tx.ExpiredAt

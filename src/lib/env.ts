@@ -1,7 +1,10 @@
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+
 export interface EnvRegistry {
   local: true
   staging: true
   testnet: true
+  devnet: true
   mainnet: true
   'robinhood-testnet': true
   'robinhood-mainnet': true
@@ -10,6 +13,23 @@ export interface EnvRegistry {
 export type Env = keyof EnvRegistry
 
 export const currentEnv: { env: Env } = { env: null! }
+
+const defaultApiKeyTypeByEnv: Partial<Record<Env, ApiKeyKeyTypeEnum>> = {
+  local: ApiKeyKeyTypeEnum.ECDSA,
+  staging: ApiKeyKeyTypeEnum.ECDSA,
+  testnet: ApiKeyKeyTypeEnum.ECDSA,
+  devnet: ApiKeyKeyTypeEnum.ECDSA,
+  mainnet: ApiKeyKeyTypeEnum.Schnorr,
+  'robinhood-testnet': ApiKeyKeyTypeEnum.Schnorr,
+  'robinhood-mainnet': ApiKeyKeyTypeEnum.Schnorr,
+}
+
+export let DEFAULT_API_KEY_TYPE: ApiKeyKeyTypeEnum = ApiKeyKeyTypeEnum.Schnorr
+
+export const initEnv = (env: Env) => {
+  currentEnv.env = env
+  DEFAULT_API_KEY_TYPE = defaultApiKeyTypeByEnv[env] ?? ApiKeyKeyTypeEnum.Schnorr
+}
 
 const isRobinhoodEnvValue = (env: Env) => env === 'robinhood-testnet' || env === 'robinhood-mainnet'
 
@@ -21,8 +41,6 @@ export const isMainnetEnv = () => isMainnetEnvValue(currentEnv.env)
 
 export const isStagingEnv = () => currentEnv.env === 'staging'
 
-export const shouldUseECDSA = () => false
-
 export const isRobinhoodLimits = () => isRobinhoodEnv()
 
 export const isRobinhoodFeeTiers = () => isRobinhoodEnv()
@@ -30,6 +48,8 @@ export const isRobinhoodFeeTiers = () => isRobinhoodEnv()
 export const isLivePointsEnabled = () => isRobinhoodEnv()
 
 export const isRobinhoodCopy = () => isRobinhoodEnv()
+
+export const isECDSAApiKeyEnabled = () => !isRobinhoodEnv() && !isMainnetEnv()
 
 export const isExcludedAssetsFilterEnabled = () => !isRobinhoodEnv()
 

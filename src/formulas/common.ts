@@ -3,7 +3,12 @@ import {
   AccountPositionMarginModeEnum,
   AccountPositionSignEnum,
 } from 'zklighter-perps'
-import { FREE_ORDER_BATCH_SIZE, MARGIN_FRACTION_TICK, OrderDirections } from '../constants/shared'
+import {
+  FREE_ORDER_BATCH_SIZE,
+  MARGIN_FRACTION_TICK,
+  MAX_SLTP_ORDER_SLIPPAGE,
+  OrderDirections,
+} from '../constants/shared'
 import { errorReporting } from '../lib/errorReporting'
 import { LLP_ASSET_ID, USDC_ASSET_ID } from '../store/orderbook/selectors'
 import type { selectPerpsOrderBookMetas } from '../store/orderbook/metadataSelectors'
@@ -13,7 +18,8 @@ import type {
 } from '../store/selectors/common'
 import type { AssetBalance, BOPosition, OrderbookItem, Position } from '../store/types'
 import type { AssetMeta, PerpsOrderBookDetail } from '../types/compatibility'
-import { floorNumber } from '../utils/precision'
+import { realOraclePriceToDisplay, realPriceToDisplay } from '../utils/multiplier'
+import { ceilNumber, floorNumber } from '../utils/precision'
 import { type BOPositionPriceStats, getBOPositionPrice } from '../utils/bo'
 
 import { computeWorstExecutionPrice, matchBaseAmount } from './orderBook'
@@ -618,9 +624,39 @@ export const isTriggerLimitPriceUnsafe = (
     return false
   }
 
-  const bound = computeWorstExecutionPrice(5, isShort, triggerPrice)
+  const bound = computeWorstExecutionPrice(MAX_SLTP_ORDER_SLIPPAGE, isShort, triggerPrice)
 
   return isShort
     ? limitPrice < bound * (1 - FLOAT_PRICE_TOLERANCE)
     : limitPrice > bound * (1 + FLOAT_PRICE_TOLERANCE)
+}
+
+export const computeSLTPLimitPrefill = (
+  maxSlippage: number,
+  isAsk: boolean,
+  triggerPrice: number,
+  market: { multiplier: string; display_price_decimals: number },
+) => {
+  if (!triggerPrice || !Number.isFinite(triggerPrice)) {
+    return 0
+  }
+
+  const limitPrice = realPriceToDisplay(
+    computeWorstExecutionPrice(maxSlippage, isAsk, triggerPrice),
+    market,
+  )
+  const bound = realOraclePriceToDisplay(
+    computeWorstExecutionPrice(MAX_SLTP_ORDER_SLIPPAGE, isAsk, triggerPrice),
+    market,
+  )
+
+  return isAsk
+    ? Math.max(
+        limitPrice,
+        ceilNumber(bound * (1 - FLOAT_PRICE_TOLERANCE), market.display_price_decimals),
+      )
+    : Math.min(
+        limitPrice,
+        floorNumber(bound * (1 + FLOAT_PRICE_TOLERANCE), market.display_price_decimals),
+      )
 }

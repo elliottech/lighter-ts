@@ -2289,7 +2289,7 @@ __metadata:
     vite: "npm:8.3.8"
     vitest: "npm:5.1.0"
     ws: "npm:8.22.2"
-    zklighter-perps: "npm:1.0.372"
+    zklighter-perps: "npm:1.0.373"
     zod: "npm:4.6.7"
     zustand: "npm:5.0.16"
   peerDependencies:
@@ -2300,7 +2300,7 @@ __metadata:
     i18next: ">=27.0.1"
     lodash-es: ">=4.18.1"
     react: ">=19.1.0 <20"
-    zklighter-perps: ">=1.0.372"
+    zklighter-perps: ">=1.0.373"
     zod: ">=4.4.3"
     zustand: ">=5.0.13"
   bin:
@@ -3923,10 +3923,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"zklighter-perps@npm:1.0.372":
-  version: 1.0.372
-  resolution: "zklighter-perps@npm:1.0.372"
-  checksum: 10c0/306f0ab14dcd6d9cf84f9c45e1bea3bb051e90ea1786fdc9d43c7d70a0efb3acf7af3839d4e0e91cbbf90c8a24f665c7ce1fa024c655c1fb4efdda2d681fa478
+"zklighter-perps@npm:1.0.373":
+  version: 1.0.373
+  resolution: "zklighter-perps@npm:1.0.373"
+  checksum: 10c0/fb5e421e246ac67eaeb6e2ceb43f7ab00948506ed42fefae4081e0f4be2113ee76ebcd1caa3358428e6b7d678937cff7d804902a01daa1be79ea3bff9f43f8c6
   languageName: node
   linkType: hard
 

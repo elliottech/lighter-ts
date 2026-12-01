@@ -6,7 +6,7 @@ import '@formatjs/intl-numberformat/polyfill.js'
 import '@formatjs/intl-numberformat/locale-data/en.js'
 
 import { persistence, type Persistence } from '../lib/persistence'
-import { currentEnv, type Env } from '../lib/env'
+import { type Env, initEnv } from '../lib/env'
 import { sha256, type Sha256 } from '../lib/sha256'
 import { websocketConfig, type WebsocketConfig } from '../ws-sub-store/websocketConfig'
 import { errorReporting, type CaptureException } from '../lib/errorReporting'
@@ -64,7 +64,7 @@ export const initCommonPackage = ({
 }: InitCommonPackageParams) => {
   persistence.setItem = setItem
   persistence.getItem = getItem
-  currentEnv.env = env
+  initEnv(env)
   sha256.digest = sha256Impl.digest
   rpcConfig.token = rpcToken
   restApiConfig.base = restApiBase ?? null

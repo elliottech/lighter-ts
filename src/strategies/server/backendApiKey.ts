@@ -1,3 +1,6 @@
+import type { AccountApiKeys } from 'zklighter-perps'
+
+import { convertApiKey } from '../../utils/restApiConversion'
 import type { StrategyWorkerConfig } from '../worker/strategyWorkerConfig'
 
 // Plain fetch, not `apis.accountApi`: this runs in server.main, which never calls
@@ -33,10 +36,9 @@ export const fetchApiKeyPublicKey = async (
     if (body?.code === API_KEY_NOT_FOUND_CODE) return null
   }
   if (!response.ok) throw new Error(`Fetching an API key failed with HTTP ${response.status}`)
-  const { api_keys } = (await response.json()) as {
-    api_keys?: { api_key_index?: number; key_type?: number; public_key?: string }[]
-  }
+  const { api_keys } = (await response.json()) as AccountApiKeys
   const key = api_keys?.find((apiKey) => apiKey.api_key_index === apiKeyIndex)
   if (key?.public_key === undefined || /^(0x)?0*$/i.test(key.public_key)) return null
-  return { keyType: key.key_type ?? 0, publicKey: key.public_key }
+  const { key_type: keyType, public_key: publicKey } = convertApiKey(key)
+  return { keyType, publicKey }
 }

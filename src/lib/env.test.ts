@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 
 import {
+  DEFAULT_API_KEY_TYPE,
   type Env,
   currentEnv,
   getMaintenanceKeysOf,
+  initEnv,
+  isECDSAApiKeyEnabled,
   isGeoBlockEnabled,
-  shouldUseECDSA,
   isLivePointsEnabled,
   isMainnetEnv,
   isRobinhoodCopy,
@@ -21,14 +24,28 @@ const across = (predicate: () => boolean | string) =>
   })
 
 afterEach(() => {
+  initEnv('local')
   currentEnv.env = null!
 })
 
 describe('env predicates', () => {
-  it.each<Env>(['local', ...ENVS])('disables ECDSA api keys on %s', (env) => {
-    currentEnv.env = env
-    expect(shouldUseECDSA()).toBe(false)
+  it.each<Env>(['mainnet', 'robinhood-mainnet', 'robinhood-testnet'])(
+    'defaults to Schnorr on %s',
+    (env) => {
+      initEnv(env)
+      expect(DEFAULT_API_KEY_TYPE).toBe(ApiKeyKeyTypeEnum.Schnorr)
+    },
+  )
+
+  it.each<Env>(['local', 'staging', 'testnet', 'devnet'])('defaults to ECDSA on %s', (env) => {
+    initEnv(env)
+    expect(DEFAULT_API_KEY_TYPE).toBe(ApiKeyKeyTypeEnum.ECDSA)
   })
+
+  it('offers ECDSA API keys everywhere except Robinhood and mainnet', () => {
+    expect(across(isECDSAApiKeyEnabled)).toEqual([false, false, false, true, true])
+  })
+
   it('treats robinhood-mainnet and robinhood-testnet as Robinhood', () => {
     expect(across(isRobinhoodEnv)).toEqual([true, true, false, false, false])
   })

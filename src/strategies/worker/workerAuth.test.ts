@@ -1,6 +1,7 @@
 import { type WorkerSigner } from './protocol'
 import { useLighterStore } from '../..'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 
 import {
   SignerRejectedError,
@@ -49,6 +50,7 @@ describe('authenticateWorker', () => {
       accountIndex: 42,
       nonce: 0,
       apiKeyIndex: 3,
+      keyType: ApiKeyKeyTypeEnum.Schnorr,
     })
     expect(isWorkerRegistered(42)).toBe(true)
     expect(isWorkerRegistered(7)).toBe(false)
@@ -56,6 +58,13 @@ describe('authenticateWorker', () => {
     expect(useLighterStore.getState().accountIndex).toBe(42)
     expect(() => assertWorkerAccount(42)).not.toThrow()
     expect(() => assertWorkerAccount(7)).toThrow('The strategy worker signs for account 42, not 7')
+  })
+
+  it('creates an ECDSA client when the existing signer is ECDSA', async () => {
+    await authenticateWorker({ ...signer, keyType: ApiKeyKeyTypeEnum.ECDSA })
+    expect(createClient).toHaveBeenCalledWith(
+      expect.objectContaining({ keyType: ApiKeyKeyTypeEnum.ECDSA }),
+    )
   })
 
   it('rejects without a signer', async () => {

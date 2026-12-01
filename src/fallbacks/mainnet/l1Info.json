@@ -19,6 +19,10 @@
       "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
     },
     {
+      "name": "GovernanceContract",
+      "address": "0xa464DA0B43f80EE3FfC4795cbbFC78472b5c81A1"
+    },
+    {
       "name": "L1CoreMessagingContract",
       "address": "0x183ef7195d443a3dA7EC1d7003BaCa1ff490757D"
     }

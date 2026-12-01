@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import {
   ADVANCED_TWAP_PRESET,
+  MAX_CONCURRENT_STRATEGIES,
   MAX_FREQUENCY_SEC,
   MIN_FREQUENCY_SEC,
   MIN_RUNTIME_SEC,
+  STANDARD_MAX_CONCURRENT_STRATEGIES,
   formatJitterPct,
+  getRunningStrategiesLimit,
 } from './presets'
 
 describe('formatJitterPct', () => {
@@ -40,5 +43,25 @@ describe('preset invariants', () => {
     expect(MIN_RUNTIME_SEC).toBeGreaterThan(0)
     expect(MIN_FREQUENCY_SEC).toBeLessThanOrEqual(MIN_RUNTIME_SEC)
     expect(MAX_FREQUENCY_SEC).toBeGreaterThan(MIN_FREQUENCY_SEC)
+  })
+})
+
+describe('getRunningStrategiesLimit', () => {
+  it('caps Standard and unknown tiers at the Standard limit', () => {
+    for (const tier of ['standard', null, undefined] as const) {
+      expect(getRunningStrategiesLimit(tier)).toEqual({
+        max: STANDARD_MAX_CONCURRENT_STRATEGIES,
+        isStandard: true,
+      })
+    }
+  })
+
+  it('caps Plus and Premium at the paid limit', () => {
+    for (const tier of ['plus', 'premium'] as const) {
+      expect(getRunningStrategiesLimit(tier)).toEqual({
+        max: MAX_CONCURRENT_STRATEGIES,
+        isStandard: false,
+      })
+    }
   })
 })

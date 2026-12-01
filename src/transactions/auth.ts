@@ -1,4 +1,6 @@
-import { shouldUseECDSA } from '../lib/env'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+
+import { DEFAULT_API_KEY_TYPE } from '../lib/env'
 import { transactionConfig } from '../lib/transactionConfig'
 import type {
   CreateClientParams,
@@ -10,8 +12,10 @@ import { handleAndSendTxResponse, sendTx } from './sendTx'
 
 export const getECDSAPubKeyExpiredAt = () => Date.now() + 10 * 60 * 1000
 
-export const getChangePubKeyTxType = () =>
-  shouldUseECDSA() ? TxTypes.TxTypeL2ChangeECDSAPubKey : TxTypes.TxTypeL2ChangePubKey
+export const getChangePubKeyTxType = (keyType = DEFAULT_API_KEY_TYPE) =>
+  keyType === ApiKeyKeyTypeEnum.ECDSA
+    ? TxTypes.TxTypeL2ChangeECDSAPubKey
+    : TxTypes.TxTypeL2ChangePubKey
 
 export const createClient = (request: CreateClientParams) =>
   transactionConfig.signers.createClient({
@@ -30,16 +34,17 @@ export const changePubKey = async ({
   ...request
 }: PubKeySignParams & { skipConfirmation?: boolean }) => {
   const txResponse = await transactionConfig.signers.signChangePubKey(request)
+  const txType = getChangePubKeyTxType(request.keyType)
 
   if (skipConfirmation) {
-    return sendTx(getChangePubKeyTxType(), txResponse)
+    return sendTx(txType, txResponse)
   }
 
-  return handleAndSendTxResponse(getChangePubKeyTxType(), txResponse)
+  return handleAndSendTxResponse(txType, txResponse)
 }
 
 export const revokePubKey = async (request: PubKeySignParams) => {
   const txResponse = await transactionConfig.signers.signRevokePubKey(request)
 
-  return handleAndSendTxResponse(getChangePubKeyTxType(), txResponse)
+  return handleAndSendTxResponse(getChangePubKeyTxType(request.keyType), txResponse)
 }

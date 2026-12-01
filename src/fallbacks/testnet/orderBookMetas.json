@@ -44,7 +44,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 100,
       "base_interest_rate": "0.0100",
-      "created_at": "1795017617188",
+      "created_at": "1795880182185",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -90,7 +90,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 100,
       "base_interest_rate": "0.0100",
-      "created_at": "1795017617184",
+      "created_at": "1795880182182",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -136,7 +136,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 100,
       "base_interest_rate": "0.0100",
-      "created_at": "1795017617191",
+      "created_at": "1795880182186",
       "multiplier": "1.000000000000000000"
     }
   ],
@@ -163,7 +163,7 @@
       "price_decimals": 2,
       "display_size_decimals": 4,
       "display_price_decimals": 2,
-      "created_at": "1795017617193",
+      "created_at": "1795880182190",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -188,7 +188,7 @@
       "price_decimals": 4,
       "display_size_decimals": 2,
       "display_price_decimals": 4,
-      "created_at": "1795017620919",
+      "created_at": "1795880184961",
       "multiplier": "1.000000000000000000"
     }
   ]

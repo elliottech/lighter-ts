@@ -1,3 +1,5 @@
+import type { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+
 import type { RouteType } from '../store/types'
 import type {
   CancelAllOrdersParams,
@@ -136,6 +138,7 @@ export type CreateClientParams = {
   apiKeyIndex: number
   skipNonce?: boolean
   expiredAt?: number
+  keyType?: ApiKeyKeyTypeEnum
 }
 
 export type CreateClientResult = { pk: string; prv: string; body: string }
@@ -145,6 +148,7 @@ export type PubKeyTransactionParams = {
   nonce: number
   apiKeyIndex: number
   expiredAt?: number
+  keyType?: ApiKeyKeyTypeEnum
 }
 
 export type PubKeyTransaction = { pk: string; body: string }
@@ -155,6 +159,7 @@ export type PubKeySignParams = {
   nonce: number
   apiKeyIndex: number
   expiredAt?: number
+  keyType?: ApiKeyKeyTypeEnum
 }
 
 export type CreateAuthTokenParams = {

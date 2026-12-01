@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 // lighter-go commit holding the main.wasm the manifest describes. The manifest's
 // sourceCommit is the source it was built from, which holds an older main.wasm.
-const LIGHTER_GO_COMMIT = 'c2986f02a14e0689461655e5686ca911c7854ea2'
+const LIGHTER_GO_COMMIT = '1947c47fe788bf500055ebe428a185f9fbd74fb7'
 
 const dir = join(import.meta.dirname, 'web-wasm')
 const manifest = JSON.parse(await readFile(join(dir, 'main.manifest.json'), 'utf8'))

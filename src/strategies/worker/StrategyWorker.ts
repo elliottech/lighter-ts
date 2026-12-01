@@ -26,7 +26,7 @@ import {
   isTwapRecord,
 } from '../engine/types'
 import type { MainToWorker, WorkerAuthMessage, WorkerToMain } from './protocol'
-import { type Order, type WsOrder, selectOrderById, useLighterStore } from '../..'
+import { type Order, type WsOrder, selectOrderById, selectUserTier, useLighterStore } from '../..'
 import { isEqual, omit } from 'lodash-es'
 import { WorkerMarketData } from './WorkerMarketData'
 import {
@@ -54,6 +54,7 @@ import { cancelOrderUntilTerminalState } from '../orderLifecycle'
 import { makeOrderClient } from './makeOrderClient'
 import { assertStrategyNotional } from './strategyNotional'
 import { freshStrategyRecord } from './freshStrategyRecord'
+import { getRunningStrategiesLimit } from '../presets'
 import {
   type UnconfirmedOrderSettlement,
   lookupAndSettleUnconfirmedOrders,
@@ -81,6 +82,20 @@ export class DuplicateStrategyIdError extends Error {
   constructor(id: string) {
     super(`A strategy with id ${id} already exists`)
     this.name = 'DuplicateStrategyIdError'
+  }
+}
+
+const assertRunningStrategiesBelowLimit = (accountIndex: number): void => {
+  const runningCount = Object.values(useStrategyStore.getState().strategies).filter(
+    (record) => record.progress.status === 'running' && record.config.accountIndex === accountIndex,
+  ).length
+  const { max, isStandard } = getRunningStrategiesLimit(selectUserTier(useLighterStore.getState()))
+  if (runningCount >= max) {
+    throw new Error(
+      isStandard
+        ? `You can run at most ${max} strategies on Standard Account.`
+        : `You can run at most ${max} strategies at once. Stop one before starting another.`,
+    )
   }
 }
 
@@ -140,6 +155,7 @@ export class StrategyWorker {
   private readonly onSignerRejected: ((error: string) => void) | undefined
   private readonly maxStrategyNotional: number | undefined
   private readonly refusePoolAccounts: boolean
+  private readonly limitRunningStrategies: boolean
   private isPoolAccount = false
   /** Set once the signer's API key was found revoked or replaced after init. */
   private signerError: string | null = null
@@ -162,6 +178,7 @@ export class StrategyWorker {
     onSignerRejected,
     maxStrategyNotional,
     refusePoolAccounts = false,
+    limitRunningStrategies = false,
   }: {
     clock: Clock
     post: (message: WorkerToMain) => void
@@ -178,6 +195,8 @@ export class StrategyWorker {
     maxStrategyNotional?: number
     /** Set to abort new strategies of a pool account, whether `authenticate` or the backend says it is one. */
     refusePoolAccounts?: boolean
+    /** Set to abort new strategies once the account runs as many as its tier allows. */
+    limitRunningStrategies?: boolean
   }) {
     this.clock = clock
     this.post = post
@@ -185,6 +204,7 @@ export class StrategyWorker {
     this.onSignerRejected = onSignerRejected
     this.maxStrategyNotional = maxStrategyNotional
     this.refusePoolAccounts = refusePoolAccounts
+    this.limitRunningStrategies = limitRunningStrategies
 
     const authReceived = new Promise<WorkerAuthMessage>((resolve) => {
       this.receiveAuth = resolve
@@ -541,6 +561,10 @@ export class StrategyWorker {
         }
         await this.waitForTierRefresh(tierRefreshed)
         controller.signal.throwIfAborted()
+        // Last and synchronous up to the record's write, so concurrent starts each see the others.
+        if (!msg.resume && this.limitRunningStrategies) {
+          assertRunningStrategiesBelowLimit(msg.config.accountIndex)
+        }
       }
     } catch (error) {
       startError = formatUnknownError(error)
