@@ -861,7 +861,7 @@ __metadata:
     viem: "npm:2.56.1"
     vite: "npm:^8.2.2"
     wagmi: "npm:3.7.7"
-    zklighter-perps: "npm:1.0.372"
+    zklighter-perps: "npm:1.0.373"
     zod: "npm:^4.4.3"
     zustand: "npm:^5.0.15"
   languageName: unknown
@@ -1575,10 +1575,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"zklighter-perps@npm:1.0.372":
-  version: 1.0.372
-  resolution: "zklighter-perps@npm:1.0.372"
-  checksum: 10c0/306f0ab14dcd6d9cf84f9c45e1bea3bb051e90ea1786fdc9d43c7d70a0efb3acf7af3839d4e0e91cbbf90c8a24f665c7ce1fa024c655c1fb4efdda2d681fa478
+"zklighter-perps@npm:1.0.373":
+  version: 1.0.373
+  resolution: "zklighter-perps@npm:1.0.373"
+  checksum: 10c0/fb5e421e246ac67eaeb6e2ceb43f7ab00948506ed42fefae4081e0f4be2113ee76ebcd1caa3358428e6b7d678937cff7d804902a01daa1be79ea3bff9f43f8c6
   languageName: node
   linkType: hard
 

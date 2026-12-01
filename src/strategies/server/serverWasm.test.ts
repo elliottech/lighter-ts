@@ -54,6 +54,15 @@ describe('main.manifest.json', () => {
     }
     expect(exports).toContain('_verifyStrategyServerCommand')
   })
+
+  it('pins a signer that knows ECDSA keys, so it verifies commands signed by one', () => {
+    const { exports } = JSON.parse(
+      readFileSync(join(import.meta.dirname, 'web-wasm', 'main.manifest.json'), 'utf8'),
+    ) as {
+      exports: string[]
+    }
+    expect(exports).toContain('_createECDSAClient')
+  })
 })
 
 describe('initServerWasm', () => {

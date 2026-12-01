@@ -27,6 +27,10 @@ const orderBookMultiplierSchema = z
   .union([z.literal(1), z.literal(10), z.literal(100), z.literal(1000), z.literal(10000)])
   .catch(1)
 
+const strategiesServerInfoSchema = z.object({ ip: z.string() })
+
+export type StrategiesServerInfo = z.infer<typeof strategiesServerInfoSchema>
+
 const defaultSizeUsdSortingState = [{ id: 'sizeUsd', desc: true }]
 const defaultOISortingState = [{ id: 'openInterest', desc: true }]
 const defaultMarketsPageSortingState = [
@@ -142,6 +146,7 @@ export const defaultPreferences = {
   resolveEnsNames: true,
   currentRfqIds: {} as Record<string, Record<string, number>>,
   rfqOrderBookSnapshots: {} as Record<string, Record<string, RfqOrderBookSnapshot>>,
+  strategiesServers: {} as Record<string, StrategiesServerInfo>,
 }
 
 const sortingStateSchema = z.array(z.object({ id: z.string(), desc: z.boolean() }))
@@ -358,6 +363,9 @@ const userPreferencesSchema = z
         atomicIsTwap: z.boolean().catch(defaultPreferences.atomicIsTwap),
         atomicAutoBalance: z.boolean().catch(defaultPreferences.atomicAutoBalance),
         resolveEnsNames: z.boolean().catch(defaultPreferences.resolveEnsNames),
+        strategiesServers: z
+          .record(z.string().regex(/^\d+$/), strategiesServerInfoSchema)
+          .catch(defaultPreferences.strategiesServers),
       })
       .catch(defaultPreferences),
   })

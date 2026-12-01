@@ -1,3 +1,5 @@
+import type { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+
 import type {
   ChaseResumeState,
   EngineEvent,
@@ -40,6 +42,7 @@ export interface WorkerSigner {
   accountIndex: number
   apiKeyIndex: number
   chainId: number
+  keyType?: ApiKeyKeyTypeEnum
 }
 
 /**

@@ -1,4 +1,6 @@
-import { shouldUseECDSA } from '../lib/env'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+
+import { DEFAULT_API_KEY_TYPE } from '../lib/env'
 import type { Signers } from '../types/signers'
 import type { WasmError, WasmExports } from './wasmTypes'
 
@@ -13,8 +15,12 @@ type KeyExports = Pick<
   | '_signRevokePubKey'
 >
 
-const getKeyExports = (wasm: WasmExports, expiredAt?: number): KeyExports => {
-  if (!shouldUseECDSA()) return wasm
+const getKeyExports = (
+  wasm: WasmExports,
+  keyType = DEFAULT_API_KEY_TYPE,
+  expiredAt?: number,
+): KeyExports => {
+  if (keyType !== ApiKeyKeyTypeEnum.ECDSA) return wasm
   if (expiredAt === undefined)
     throw new Error('ECDSA pubkey transaction requires expiredAt in unix milliseconds')
   return {
@@ -346,9 +352,18 @@ export const createWasmSigners = ({
       getWasm()._signWithdraw(accountIndex, assetId, routeType, assetAmount, nonce),
     ).then(processWasmError),
 
-  createClient: async ({ seed, chainId, accountIndex, nonce, apiKeyIndex, skipNonce, expiredAt }) =>
+  createClient: async ({
+    seed,
+    chainId,
+    accountIndex,
+    nonce,
+    apiKeyIndex,
+    skipNonce,
+    expiredAt,
+    keyType,
+  }) =>
     processWasmCall(
-      getKeyExports(getWasm(), expiredAt)._createClient(
+      getKeyExports(getWasm(), keyType, expiredAt)._createClient(
         seed,
         chainId,
         accountIndex,
@@ -368,27 +383,27 @@ export const createWasmSigners = ({
       processWasmError,
     ),
 
-  getChangePubKeyTransaction: async ({ accountIndex, nonce, apiKeyIndex, expiredAt }) =>
+  getChangePubKeyTransaction: async ({ accountIndex, nonce, apiKeyIndex, expiredAt, keyType }) =>
     processWasmCall(
-      getKeyExports(getWasm(), expiredAt)._getChangePubKeyTransaction(
+      getKeyExports(getWasm(), keyType, expiredAt)._getChangePubKeyTransaction(
         accountIndex,
         nonce,
         apiKeyIndex,
       ),
     ).then(processWasmError),
 
-  getRevokePubKeyTransaction: async ({ accountIndex, nonce, apiKeyIndex, expiredAt }) =>
+  getRevokePubKeyTransaction: async ({ accountIndex, nonce, apiKeyIndex, expiredAt, keyType }) =>
     processWasmCall(
-      getKeyExports(getWasm(), expiredAt)._getRevokePubKeyTransaction(
+      getKeyExports(getWasm(), keyType, expiredAt)._getRevokePubKeyTransaction(
         accountIndex,
         nonce,
         apiKeyIndex,
       ),
     ).then(processWasmError),
 
-  signChangePubKey: async ({ accountIndex, signature, nonce, apiKeyIndex, expiredAt }) =>
+  signChangePubKey: async ({ accountIndex, signature, nonce, apiKeyIndex, expiredAt, keyType }) =>
     processWasmCall(
-      getKeyExports(getWasm(), expiredAt)._signChangePubKey(
+      getKeyExports(getWasm(), keyType, expiredAt)._signChangePubKey(
         accountIndex,
         signature,
         nonce,
@@ -396,9 +411,9 @@ export const createWasmSigners = ({
       ),
     ).then(processWasmError),
 
-  signRevokePubKey: async ({ accountIndex, signature, nonce, apiKeyIndex, expiredAt }) =>
+  signRevokePubKey: async ({ accountIndex, signature, nonce, apiKeyIndex, expiredAt, keyType }) =>
     processWasmCall(
-      getKeyExports(getWasm(), expiredAt)._signRevokePubKey(
+      getKeyExports(getWasm(), keyType, expiredAt)._signRevokePubKey(
         accountIndex,
         signature,
         nonce,

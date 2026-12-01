@@ -1,3 +1,5 @@
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+
 import { type WorkerSigner } from './protocol'
 import { apis, createClient, getECDSAPubKeyExpiredAt, useLighterStore } from '../..'
 import { formatUnknownError } from '../engine/errors'
@@ -106,6 +108,7 @@ export const authenticateWorker = async (
     accountIndex: signer.accountIndex,
     nonce: 0,
     apiKeyIndex: signer.apiKeyIndex,
+    keyType: signer.keyType ?? ApiKeyKeyTypeEnum.Schnorr,
   }).catch((error: unknown) => {
     throw new SignerRejectedError(formatUnknownError(error))
   })

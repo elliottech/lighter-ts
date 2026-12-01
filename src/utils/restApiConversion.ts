@@ -1,16 +1,18 @@
-import type {
-  AccountAsset as CodegenedAccountAsset,
-  AccountBinaryOptionsPosition,
-  AccountPosition,
-  BinaryOptionMarketStats,
-  DetailedAccount as CodegenedDetailedAccount,
-  Liquidation as CodegenedLiquidation,
-  Order as CodegenedOrder,
-  PositionFunding as CodegenedPositionFunding,
-  PublicPoolShare as CodegenedPublicPoolShare,
-  RespCreateRFQ,
-  Trade as CodegenedTrade,
-  PublicPoolMetadata as CodegenedPublicPoolMetadata,
+import {
+  type AccountAsset as CodegenedAccountAsset,
+  type AccountBinaryOptionsPosition,
+  type AccountPosition,
+  type ApiKey,
+  ApiKeyKeyTypeEnum,
+  type BinaryOptionMarketStats,
+  type DetailedAccount as CodegenedDetailedAccount,
+  type Liquidation as CodegenedLiquidation,
+  type Order as CodegenedOrder,
+  type PositionFunding as CodegenedPositionFunding,
+  type PublicPoolShare as CodegenedPublicPoolShare,
+  type RespCreateRFQ,
+  type Trade as CodegenedTrade,
+  type PublicPoolMetadata as CodegenedPublicPoolMetadata,
 } from 'zklighter-perps'
 import type {
   AccountAsset,
@@ -29,6 +31,19 @@ import type { WsBOMarketStats } from '../lighter-ws/types/WsMessage'
 import { marginPercentageToFraction } from '../formulas/marginPercentageToFraction'
 import { toNullableNumber } from './common'
 import { roundNumber } from './precision'
+
+const ECDSA_PUBLIC_KEY_HEX_LENGTH = 66
+
+// A compressed ECDSA public key is 33 bytes; a Schnorr public key is 40.
+export const getApiKeyTypeFromPublicKey = (publicKey: string): ApiKeyKeyTypeEnum =>
+  publicKey.replace(/^0x/i, '').length === ECDSA_PUBLIC_KEY_HEX_LENGTH
+    ? ApiKeyKeyTypeEnum.ECDSA
+    : ApiKeyKeyTypeEnum.Schnorr
+
+export const convertApiKey = (key: ApiKey): ApiKey => ({
+  ...key,
+  key_type: key.key_type ?? getApiKeyTypeFromPublicKey(key.public_key),
+})
 
 const convertAccountAsset = (asset: CodegenedAccountAsset): AccountAsset => ({
   ...asset,

@@ -1,7 +1,7 @@
 {
   "code": 200,
-  "liquidity_pool_index": 281474976710651,
-  "staking_pool_index": 281474976710650,
+  "liquidity_pool_index": 281474976710654,
+  "staking_pool_index": 281474976710653,
   "funding_fee_rebate_account_index": 80,
   "market_maker_incentive_account_index": 45,
   "fee_collector_account_index": 0,

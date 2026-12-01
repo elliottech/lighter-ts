@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 import {
   type RegistrationTxRequest,
   signRegistrationTx,
@@ -40,6 +41,7 @@ describe('signRegistrationTx', () => {
       ...REQUEST,
       skipNonce: true,
       expiredAt: 1_800_000_600_000,
+      keyType: ApiKeyKeyTypeEnum.Schnorr,
     })
     expect(fake.signChangePubKey).toHaveBeenCalledWith({
       accountIndex: 7,
@@ -47,6 +49,7 @@ describe('signRegistrationTx', () => {
       expiredAt: 1_800_000_600_000,
       nonce: 3,
       apiKeyIndex: 4,
+      keyType: ApiKeyKeyTypeEnum.Schnorr,
     })
   })
 

@@ -1,7 +1,7 @@
 import { AccountPositionSignEnum } from 'zklighter-perps'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { OrderDirections } from '../../constants/shared'
+import { MAX_SLTP_ORDER_SLIPPAGE, OrderDirections } from '../../constants/shared'
 import { OrderType } from '../../types/order'
 import { DEFAULT_SLTP, type SLTP } from '../place-order/createPlaceOrderSlice'
 import { useLighterStore } from '../useLighterStore'
@@ -257,44 +257,56 @@ describe('trigger limit price protection', () => {
     expect(showWarning()).toBe(false)
   })
 
-  it('flags a stop-limit 6% through its trigger even when the SL/TP slippage is higher', () => {
+  it('flags a stop-limit 11% through its trigger even at the max SL/TP slippage', () => {
     setUp({
       orderType: OrderType.Conditional,
       triggerPriceInputValue: '100',
-      limitPriceInputValue: '106',
-      maxSLTPSlippage: 8,
+      limitPriceInputValue: '111',
+      maxSLTPSlippage: MAX_SLTP_ORDER_SLIPPAGE,
     })
     expect(showWarning()).toBe(true)
   })
 
-  it('flags an attached stop loss 6% through its trigger even when the SL/TP slippage is higher', () => {
+  it('flags an attached stop loss 11% through its trigger even at the max SL/TP slippage', () => {
     setUp({
       orderType: OrderType.Market,
-      maxSLTPSlippage: 8,
+      maxSLTPSlippage: MAX_SLTP_ORDER_SLIPPAGE,
       stopLoss: {
         pinnedInput: 'triggerPrice',
         pinnedValueInputValue: '95',
-        limitPriceInputValue: '89.3',
+        limitPriceInputValue: '84.55',
       },
     })
     expect(showWarning()).toBe(true)
   })
 
-  it('accepts a stop-limit exactly 5% through its trigger', () => {
+  it('accepts an attached stop loss prefilled at the max SL/TP slippage', () => {
+    setUp({
+      orderType: OrderType.Market,
+      maxSLTPSlippage: MAX_SLTP_ORDER_SLIPPAGE,
+      stopLoss: {
+        pinnedInput: 'triggerPrice',
+        pinnedValueInputValue: '95',
+        limitPriceInputValue: '85.5',
+      },
+    })
+    expect(showWarning()).toBe(false)
+  })
+
+  it('accepts a stop-limit exactly 10% through its trigger', () => {
     setUp({
       orderType: OrderType.Conditional,
       triggerPriceInputValue: '100',
-      limitPriceInputValue: '105',
-      maxSLTPSlippage: 8,
+      limitPriceInputValue: '110',
     })
     expect(showWarning()).toBe(false)
   })
 
   it.each([
-    ['buy', '96.60', '101.43'],
-    ['sell', '96.60', '91.77'],
+    ['buy', '96.60', '106.26'],
+    ['sell', '96.60', '86.94'],
   ])(
-    'accepts a %s stop-limit exactly 5% from a trigger that is not a round number',
+    'accepts a %s stop-limit exactly 10% from a trigger that is not a round number',
     (side, trigger, limit) => {
       setUp({
         orderType: OrderType.Conditional,
@@ -306,20 +318,20 @@ describe('trigger limit price protection', () => {
     },
   )
 
-  it('flags a buy stop-limit one tick past 5% from a trigger that is not a round number', () => {
+  it('flags a buy stop-limit one tick past 10% from a trigger that is not a round number', () => {
     setUp({
       orderType: OrderType.Conditional,
       triggerPriceInputValue: '96.60',
-      limitPriceInputValue: '101.44',
+      limitPriceInputValue: '106.27',
     })
     expect(showWarning()).toBe(true)
   })
 
-  it('flags a stop-limit one tick past 5% through its trigger', () => {
+  it('flags a stop-limit one tick past 10% through its trigger', () => {
     setUp({
       orderType: OrderType.Conditional,
       triggerPriceInputValue: '100',
-      limitPriceInputValue: '105.01',
+      limitPriceInputValue: '110.01',
     })
     expect(showWarning()).toBe(true)
   })

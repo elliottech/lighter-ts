@@ -157,8 +157,8 @@
       "liquidation_threshold": "0.7500",
       "liquidation_factor": "0.9500",
       "liquidation_fee": "0.020000",
-      "global_supply_cap": "2500.000000",
-      "user_supply_cap": "500.000000",
+      "global_supply_cap": "5000.000000",
+      "user_supply_cap": "1000.000000",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -237,8 +237,8 @@
       "liquidation_threshold": "0.7500",
       "liquidation_factor": "0.9500",
       "liquidation_fee": "0.020000",
-      "global_supply_cap": "1200.000000",
-      "user_supply_cap": "160.000000",
+      "global_supply_cap": "2500.000000",
+      "user_supply_cap": "500.000000",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -297,8 +297,8 @@
       "liquidation_threshold": "0.7500",
       "liquidation_factor": "0.9500",
       "liquidation_fee": "0.020000",
-      "global_supply_cap": "120.000000",
-      "user_supply_cap": "15.000000",
+      "global_supply_cap": "250.000000",
+      "user_supply_cap": "50.000000",
       "multiplier": "1.000183456682946507"
     },
     {
@@ -317,8 +317,8 @@
       "liquidation_threshold": "0.7500",
       "liquidation_factor": "0.9500",
       "liquidation_fee": "0.020000",
-      "global_supply_cap": "4000.000000",
-      "user_supply_cap": "800.000000",
+      "global_supply_cap": "8000.000000",
+      "user_supply_cap": "1600.000000",
       "multiplier": "1.000775159164630595"
     },
     {
@@ -397,8 +397,8 @@
       "liquidation_threshold": "0.8500",
       "liquidation_factor": "0.9500",
       "liquidation_fee": "0.020000",
-      "global_supply_cap": "2000.000000",
-      "user_supply_cap": "400.000000",
+      "global_supply_cap": "4000.000000",
+      "user_supply_cap": "800.000000",
       "multiplier": "1.000700791241405425"
     },
     {
@@ -439,7 +439,7 @@
       "liquidation_fee": "0.020000",
       "global_supply_cap": "1100.000000",
       "user_supply_cap": "150.000000",
-      "multiplier": "1.009470411670283410"
+      "multiplier": "1.011721228733664937"
     },
     {
       "asset_id": 22,
@@ -457,8 +457,8 @@
       "liquidation_threshold": "0.7500",
       "liquidation_factor": "0.9500",
       "liquidation_fee": "0.020000",
-      "global_supply_cap": "2300.000000",
-      "user_supply_cap": "310.000000",
+      "global_supply_cap": "5000.000000",
+      "user_supply_cap": "1000.000000",
       "multiplier": "1.000000000000000000"
     },
     {

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 
-import { shouldUseECDSA } from '../lib/env'
+import { initEnv } from '../lib/env'
 import { transactionConfig } from '../lib/transactionConfig'
 import { TxTypes } from '../types/user'
 import {
@@ -15,19 +16,19 @@ import {
 import { handleAndSendTxResponse, sendTx } from './sendTx'
 
 vi.mock('./sendTx', () => ({ handleAndSendTxResponse: vi.fn(), sendTx: vi.fn() }))
-vi.mock('../lib/env', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../lib/env')>()),
-  shouldUseECDSA: vi.fn(),
-}))
 
 const originalSigners = transactionConfig.signers
 
 it.each([true, false])('selects the key transaction type with ECDSA enabled: %s', (ecdsa) => {
-  vi.mocked(shouldUseECDSA).mockReturnValue(ecdsa)
+  initEnv(ecdsa ? 'staging' : 'mainnet')
   expect(getChangePubKeyTxType()).toBe(ecdsa ? 54 : 8)
+  expect(getChangePubKeyTxType(ecdsa ? ApiKeyKeyTypeEnum.Schnorr : ApiKeyKeyTypeEnum.ECDSA)).toBe(
+    ecdsa ? 8 : 54,
+  )
 })
 
 afterEach(() => {
+  initEnv('local')
   transactionConfig.signers = originalSigners
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -36,7 +37,7 @@ afterEach(() => {
 it.each([true, false])(
   'dispatches the matching key transaction type with ECDSA enabled: %s',
   async (ecdsa) => {
-    vi.mocked(shouldUseECDSA).mockReturnValue(ecdsa)
+    initEnv(ecdsa ? 'mainnet' : 'staging')
     const tx = { txInfo: 'body', txHash: 'hash' }
     transactionConfig.signers = {
       signChangePubKey: vi.fn().mockResolvedValue(tx),
@@ -48,6 +49,7 @@ it.each([true, false])(
       apiKeyIndex: 4,
       signature: 'sig',
       expiredAt: 1_800_000_600_000,
+      keyType: ecdsa ? ApiKeyKeyTypeEnum.ECDSA : ApiKeyKeyTypeEnum.Schnorr,
     }
     const type = ecdsa ? TxTypes.TxTypeL2ChangeECDSAPubKey : TxTypes.TxTypeL2ChangePubKey
     await changePubKey({ ...params, skipConfirmation: true })

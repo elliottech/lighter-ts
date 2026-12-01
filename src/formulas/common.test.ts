@@ -3,7 +3,11 @@ import { AccountPositionSignEnum } from 'zklighter-perps'
 
 import { FREE_ORDER_BATCH_SIZE } from '../constants/shared'
 import type { Position } from '../store/types'
-import { computeCloseAllPositionPrice, computeCloseAllPositionsPriceWarnings } from './common'
+import {
+  computeCloseAllPositionPrice,
+  computeCloseAllPositionsPriceWarnings,
+  computeSLTPLimitPrefill,
+} from './common'
 
 describe('computeCloseAllPositionPrice', () => {
   it('prices a long close at the best bid minus the max slippage', () => {
@@ -132,5 +136,48 @@ describe('computeCloseAllPositionsPriceWarnings', () => {
       farFromMarkSymbols: 'M41',
       markPriceMissingSymbols: 'M4',
     })
+  })
+})
+
+const prefillMarket = { multiplier: '1', display_price_decimals: 2 }
+
+describe('computeSLTPLimitPrefill', () => {
+  it('rounds a buy limit down toward its trigger', () => {
+    expect(computeSLTPLimitPrefill(10, false, 1700.07, prefillMarket)).toBe(1870.07)
+  })
+
+  it('rounds a sell limit up toward its trigger', () => {
+    expect(computeSLTPLimitPrefill(10, true, 1700.09, prefillMarket)).toBe(1530.09)
+  })
+
+  it('keeps a limit that lands on a tick exact', () => {
+    expect(computeSLTPLimitPrefill(10, false, 100, prefillMarket)).toBe(110)
+    expect(computeSLTPLimitPrefill(10, true, 1600, prefillMarket)).toBe(1440)
+    expect(computeSLTPLimitPrefill(5, true, 0.3, prefillMarket)).toBe(0.29)
+  })
+
+  it('keeps the usual rounding below the max SL/TP slippage', () => {
+    expect(computeSLTPLimitPrefill(3, false, 2427.18, prefillMarket)).toBe(2500)
+    expect(computeSLTPLimitPrefill(3, true, 1700.09, prefillMarket)).toBe(1649.09)
+  })
+
+  it('converts to display units with the market multiplier', () => {
+    expect(
+      computeSLTPLimitPrefill(10, false, 1700.07, {
+        multiplier: '1000',
+        display_price_decimals: 6,
+      }),
+    ).toBe(1.870077)
+  })
+
+  it('keeps an exact cap exact through a multiplier', () => {
+    expect(
+      computeSLTPLimitPrefill(10, true, 1.02, { multiplier: '1000', display_price_decimals: 6 }),
+    ).toBe(0.000918)
+  })
+
+  it('returns 0 without a trigger', () => {
+    expect(computeSLTPLimitPrefill(10, false, 0, prefillMarket)).toBe(0)
+    expect(computeSLTPLimitPrefill(10, true, Number.NaN, prefillMarket)).toBe(0)
   })
 })

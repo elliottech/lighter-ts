@@ -13,6 +13,7 @@ import { MAX_API_KEY_INDEX } from './serverInput'
 import type { UpdatePolicy } from './serverUpdate'
 
 const ENVS = [
+  'staging',
   'testnet',
   'mainnet',
   'robinhood-testnet',
@@ -20,6 +21,10 @@ const ENVS = [
 ] as const satisfies readonly Env[]
 
 const API_BASES: Record<(typeof ENVS)[number], { rest: string; ws: string }> = {
+  staging: {
+    rest: 'https://api.staging.lighter.xyz',
+    ws: 'wss://api.staging.lighter.xyz/stream',
+  },
   testnet: {
     rest: 'https://api.testnet.lighter.xyz',
     ws: 'wss://api.testnet.lighter.xyz/stream',

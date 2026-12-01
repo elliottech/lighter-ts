@@ -225,6 +225,7 @@ const worker = new StrategyWorker({
   signersReady,
   maxStrategyNotional,
   refusePoolAccounts: true,
+  limitRunningStrategies: true,
   onSignerRejected: (error) => {
     post({ kind: 'signerFailed', error })
     void signersReady.then(registerNewKey)

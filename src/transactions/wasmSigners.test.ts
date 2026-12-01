@@ -1,13 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 
-import { shouldUseECDSA } from '../lib/env'
+import { initEnv } from '../lib/env'
 import { createWasmSigners } from './wasmSigners'
 import type { WasmExports } from './wasmTypes'
-
-vi.mock('../lib/env', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../lib/env')>()),
-  shouldUseECDSA: vi.fn(),
-}))
 
 const names = [
   '_createClient',
@@ -39,12 +35,13 @@ const setup = (response: object = {}) => {
 }
 
 afterEach(() => {
+  initEnv('local')
   vi.resetAllMocks()
   vi.useRealTimers()
 })
 
 it.each([true, false])('routes key operations with ECDSA enabled: %s', async (ecdsa) => {
-  vi.mocked(shouldUseECDSA).mockReturnValue(ecdsa)
+  initEnv(ecdsa ? 'staging' : 'mainnet')
   vi.useFakeTimers().setSystemTime(1_800_000_000_000)
   const { wasm, signers } = setup()
   const expiry = ecdsa ? [Date.now() + 10 * 60 * 1000] : []
@@ -81,10 +78,17 @@ it.each([true, false])('routes key operations with ECDSA enabled: %s', async (ec
   for (const name of names.filter((name) => name.includes('ECDSA') !== ecdsa)) {
     expect(wasm[name]).not.toHaveBeenCalled()
   }
+  await signers.createClient({
+    ...params,
+    seed: 'ab',
+    chainId: 300,
+    keyType: ecdsa ? ApiKeyKeyTypeEnum.Schnorr : ApiKeyKeyTypeEnum.ECDSA,
+  })
+  expect(wasm[ecdsa ? '_createClient' : '_createECDSAClient']).toHaveBeenCalledOnce()
 })
 
 it('propagates ECDSA signer errors', async () => {
-  vi.mocked(shouldUseECDSA).mockReturnValue(true)
+  initEnv('staging')
   const { signers } = setup({ error: 'signing failed' })
   await expect(
     signers.getChangePubKeyTransaction({
@@ -106,7 +110,7 @@ it('propagates ECDSA signer errors', async () => {
 })
 
 it('uses each caller expiry without retaining preparation state', async () => {
-  vi.mocked(shouldUseECDSA).mockReturnValue(true)
+  initEnv('staging')
   const { wasm, signers } = setup()
   const params = { accountIndex: 7, apiKeyIndex: 4, nonce: 3, signature: 'sig' }
   await signers.getChangePubKeyTransaction({ ...params, expiredAt: 1_800_000_600_000 })
@@ -124,7 +128,7 @@ it.each([
   'signChangePubKey',
   'signRevokePubKey',
 ] as const)('does not call ECDSA WASM when %s is missing expiredAt', async (method) => {
-  vi.mocked(shouldUseECDSA).mockReturnValue(true)
+  initEnv('staging')
   const { wasm, signers } = setup()
   await expect(
     signers[method]({
