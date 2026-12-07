@@ -128,3 +128,18 @@ export const getDisplayDecimals = (
   display_size_decimals:
     market.size_decimals + (Number(market.multiplier ?? TESTING_DEFAULT_MULTIPLIER) < 1 ? 1 : 0),
 })
+
+export const withoutMultiplier = <
+  T extends Pick<OrderBookDetail, 'price_decimals' | 'size_decimals' | 'multiplier'>,
+>(
+  meta: T,
+  disableMarketMultipliers: boolean,
+): T => {
+  if (!disableMarketMultipliers || Number(meta.multiplier) === 1) return meta
+  const withUnitMultiplier = { ...meta, multiplier: '1' }
+  return { ...withUnitMultiplier, ...getDisplayDecimals(withUnitMultiplier) }
+}
+
+export const getMultiplierMarketIds = (
+  metas: Pick<OrderBookDetail, 'market_id' | 'multiplier'>[],
+) => metas.filter((meta) => Number(meta.multiplier) !== 1).map((meta) => meta.market_id)

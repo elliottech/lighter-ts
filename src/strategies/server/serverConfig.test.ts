@@ -10,29 +10,17 @@ afterEach(() => {
 describe('readAllowedAccountIndex', () => {
   it('reads the account index', () => {
     vi.stubEnv(NAME, '12345')
-    expect(readAllowedAccountIndex(true)).toBe(12345)
+    expect(readAllowedAccountIndex()).toBe(12345)
   })
 
-  it.each([true, false])('allows any account with any, when required is %s', (required) => {
-    vi.stubEnv(NAME, 'any')
-    expect(readAllowedAccountIndex(required)).toBeNull()
-  })
-
-  it('allows any account when unset and not required', () => {
+  it('refuses to start when unset', () => {
     vi.stubEnv(NAME, '')
-    expect(readAllowedAccountIndex(false)).toBeNull()
+    expect(() => readAllowedAccountIndex()).toThrow(`${NAME} is required`)
   })
 
-  it('refuses to start when unset and required', () => {
-    vi.stubEnv(NAME, '')
-    expect(() => readAllowedAccountIndex(true)).toThrow(
-      `${NAME} is required with STRATEGIES_TLS_IP`,
-    )
-  })
-
-  it.each(['-1', 'all', '1.5'])('refuses %s', (value) => {
+  it.each(['any', '-1', 'all', '1.5'])('refuses %s', (value) => {
     vi.stubEnv(NAME, value)
-    expect(() => readAllowedAccountIndex(false)).toThrow(`${NAME} must be an integer`)
+    expect(() => readAllowedAccountIndex()).toThrow(`${NAME} must be an integer`)
   })
 })
 
@@ -40,7 +28,6 @@ describe('checkRegisteredAccountIndex', () => {
   it.each([
     [12345, null],
     [12345, 12345],
-    [null, 678],
   ])('starts with allowed %s and registered %s', (allowed, registered) => {
     expect(() => checkRegisteredAccountIndex(allowed, registered)).not.toThrow()
   })

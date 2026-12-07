@@ -141,7 +141,8 @@ export const createCandleSubscriptions = (
   // Invalidate before React effects run, so old-mode requests/WS messages
   // cannot race a preference change and write prices into the new chart.
   const unsubPreferences = store.subscribe(
-    (state) => `${state.preferences.showRawPrices}/${state.preferences.showMarkPriceCandles}`,
+    (state) =>
+      `${state.preferences.showRawPrices}/${state.preferences.showMarkPriceCandles}/${state.preferences.disableMarketMultipliers}`,
     resetHistory,
   )
 

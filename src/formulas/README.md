@@ -29,6 +29,7 @@ fixed-point scale for fractions.
 | `orderMargin.ts` | How much margin an order consumes, and how much is available: `computeOrderMargin`, `computeAvailableOrderMargin`, transferable balances, available-to-trade for spot market and limit orders. |
 | `orderBook.ts` | Walking the book: `matchBaseAmount` / `matchQuoteAmount`, worst execution price, available liquidity, slippage. |
 | `matchInfo.ts` | Higher-level match results built on `orderBook.ts` — single-price, market-order, and combined match info. |
+| `placeOrderBanners.ts` | Which banners the order form shows, and in what order: `computePlaceOrderBanners`. See `docs/order-form-banners.md`. |
 | `updatedStats.ts` | "What would my account look like after this order?" — position deltas, updated collateral, and the slider maxima (`computePerpsSliderMaxBaseAmount`, `computeSpotSliderMaxBaseAmount`). |
 | `sltp.ts` | Stop-loss / take-profit derivation across the three input modes (trigger price, USD, percent). |
 | `sltpTriggerValidation.ts` | Validating SL/TP triggers. Returns **i18n keys**, not sentences — see below. |

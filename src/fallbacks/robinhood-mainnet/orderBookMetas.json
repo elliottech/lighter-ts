@@ -32,7 +32,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -44,7 +44,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 100,
       "base_interest_rate": "0.0100",
-      "created_at": "1796060963217",
+      "created_at": "1796060963233",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -492,7 +492,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -504,7 +504,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 100,
       "base_interest_rate": "0.0100",
-      "created_at": "1796060963217",
+      "created_at": "1796060963231",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -722,7 +722,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -734,7 +734,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 100,
       "base_interest_rate": "0.0100",
-      "created_at": "1796060963217",
+      "created_at": "1796060963229",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -768,7 +768,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -780,7 +780,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 50,
       "base_interest_rate": "0.0032",
-      "created_at": "1796060963216",
+      "created_at": "1796060963224",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -1090,7 +1090,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -1102,7 +1102,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 100,
       "base_interest_rate": "0.0100",
-      "created_at": "1796060963217",
+      "created_at": "1796060963280",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -1688,7 +1688,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -1700,7 +1700,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 50,
       "base_interest_rate": "0.0032",
-      "created_at": "1796060963217",
+      "created_at": "1796060963230",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -1780,7 +1780,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -1792,7 +1792,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 50,
       "base_interest_rate": "0.0032",
-      "created_at": "1796060963215",
+      "created_at": "1796060963219",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -2286,7 +2286,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -2298,7 +2298,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 50,
       "base_interest_rate": "0.0032",
-      "created_at": "1796060963216",
+      "created_at": "1796060963228",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -2470,7 +2470,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -2482,7 +2482,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 50,
       "base_interest_rate": "0.0032",
-      "created_at": "1796060963216",
+      "created_at": "1796060963227",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -3436,7 +3436,7 @@
         "market_margin_mode": 0,
         "insurance_fund_account_index": 281474976710654,
         "liquidation_mode": 0,
-        "force_reduce_only": true,
+        "force_reduce_only": false,
         "trading_hours": "",
         "funding_fee_discounts_enabled": false,
         "hidden": false,
@@ -3448,7 +3448,7 @@
       "funding_clamp_big": "4.0000",
       "funding_premium_multiplier": 50,
       "base_interest_rate": "0.0032",
-      "created_at": "1796060963216",
+      "created_at": "1796060963225",
       "multiplier": "1.000000000000000000"
     },
     {
@@ -4219,7 +4219,7 @@
       "display_size_decimals": 4,
       "display_price_decimals": 3,
       "created_at": "1782499411824",
-      "multiplier": "1.000775159164630595"
+      "multiplier": "1.001881931119260730"
     },
     {
       "symbol": "ORCL/USDG",

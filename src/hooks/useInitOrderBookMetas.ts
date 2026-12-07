@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { keyBy, mapValues, pick } from 'lodash-es'
 import { useEffect } from 'react'
-import { getDisplayDecimals } from '../utils/multiplier'
+import { getDisplayDecimals, getMultiplierMarketIds, withoutMultiplier } from '../utils/multiplier'
 import { PERPS_OB_FIELDS, SPOT_OB_FIELDS } from '../constants/pickedFields'
 import type { PerpsOrderBookDetail, SpotOrderBookDetail } from '../types/compatibility'
 import { INIT_DATA_REFETCH_INTERVAL } from '../utils/common'
 import { useLighterStore } from '../store/useLighterStore'
 import { selectDisplaySymbols } from '../store/tokens/selectors'
+import { selectDisableMarketMultipliers } from '../store/preferences/selectors'
 import { withDisplaySymbol } from '../utils/withDisplaySymbol'
 import { apis } from '../lib/apis'
 
@@ -52,18 +53,23 @@ const useOrderBookMetasQuery = () =>
 export const useInitOrderBookMetas = () => {
   const orderBookMetasQuery = useOrderBookMetasQuery()
   const displaySymbols = useLighterStore(selectDisplaySymbols)
+  const disableMarketMultipliers = useLighterStore(selectDisableMarketMultipliers)
 
   useEffect(() => {
     if (!orderBookMetasQuery.data) return
 
     useLighterStore.setState({
       perpsOrderBookMetas: mapValues(orderBookMetasQuery.data.perpsOrderBookMetas, (meta) =>
-        withDisplaySymbol(meta, displaySymbols),
+        withDisplaySymbol(withoutMultiplier(meta, disableMarketMultipliers), displaySymbols),
       ),
       spotOrderBookMetas: mapValues(orderBookMetasQuery.data.spotOrderBookMetas, (meta) =>
-        withDisplaySymbol(meta, displaySymbols),
+        withDisplaySymbol(withoutMultiplier(meta, disableMarketMultipliers), displaySymbols),
       ),
+      multiplierMarketIds: getMultiplierMarketIds([
+        ...Object.values(orderBookMetasQuery.data.perpsOrderBookMetas),
+        ...Object.values(orderBookMetasQuery.data.spotOrderBookMetas),
+      ]),
       orderBookMetasLoaded: true,
     })
-  }, [orderBookMetasQuery.data, displaySymbols])
+  }, [orderBookMetasQuery.data, displaySymbols, disableMarketMultipliers])
 }

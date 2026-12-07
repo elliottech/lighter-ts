@@ -6,7 +6,7 @@ import { type Env, currentEnv } from '../lib/env'
 import { defaultLighterFeeTiers, defaultRobinhoodFeeTiers } from '../fallbacks/defaults'
 import { selectFeeTierConfigs } from '../store/orderbook/selectors'
 import type { OrderBookSlice } from '../store/orderbook/createOrderBookSlice'
-import { getPlanFees, resolveFeeTiers, toFeeTierConfigs } from './fees'
+import { getPlanFees, getTierConfig, resolveFeeTiers, toFeeTierConfigs } from './fees'
 
 const original = currentEnv.env
 
@@ -127,6 +127,44 @@ describe('backend tier limits', () => {
     expect(configs.standard.maxSubAccounts).toBe(4)
   })
 
+  it('gives each Robinhood tier the max sub-accounts the backend sends', () => {
+    currentEnv.env = 'robinhood-mainnet'
+    const feeTiers = resolveFeeTiers(null)
+    const backendLimits: Record<string, number> = { standard: 4, plus: 16 }
+    const configs = toFeeTierConfigs({
+      ...feeTiers,
+      user_tiers: feeTiers.user_tiers.map((tier) => ({
+        ...tier,
+        max_sub_accounts: backendLimits[tier.name] ?? 64,
+      })),
+    })
+
+    expect(getTierConfig(configs, null).maxSubAccounts).toBe(4)
+    expect(getTierConfig(configs, 'plus').maxSubAccounts).toBe(16)
+    expect(getTierConfig(configs, 'premium').maxSubAccounts).toBe(64)
+    expect(getTierConfig(configs, 'premium_3').maxSubAccounts).toBe(64)
+  })
+
+  it('uses the tier limit, not a flat Robinhood cap, when the backend sends none', () => {
+    currentEnv.env = 'robinhood-mainnet'
+    const feeTiers = resolveFeeTiers(null)
+    const configs = toFeeTierConfigs({
+      ...feeTiers,
+      user_tiers: feeTiers.user_tiers.map(({ max_sub_accounts: _, ...tier }) => tier),
+    })
+
+    expect(getTierConfig(configs, 'standard').maxSubAccounts).toBe(4)
+    expect(getTierConfig(configs, 'plus').maxSubAccounts).toBe(16)
+    expect(getTierConfig(configs, 'premium').maxSubAccounts).toBe(64)
+  })
+
+  it('gives a tier the backend does not list the top premium tier', () => {
+    currentEnv.env = 'robinhood-mainnet'
+    const configs = toFeeTierConfigs(resolveFeeTiers(null))
+
+    expect(getTierConfig(configs, 'premium_7')).toBe(configs.premium[configs.premium.length - 1])
+  })
+
   it('keeps the bundled limit when the backend sends no rate limit', () => {
     currentEnv.env = 'mainnet'
     const configs = toFeeTierConfigs(
@@ -143,6 +181,7 @@ describe('backend tier limits', () => {
         standard: { twap: 100, latency: 300, rate: 40 },
         premium: { twap: 0, latency: 200, rate: 4000 },
         premium_1: { twap: 0, latency: 195, rate: 5000 },
+        premium_2: { twap: 0, latency: 190, rate: 6000 },
         premium_6: { twap: 0, latency: 150, rate: 24000 },
       }),
     )

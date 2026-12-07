@@ -17,6 +17,10 @@
     {
       "name": "USDCContract",
       "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
+    },
+    {
+      "name": "GovernanceContract",
+      "address": "0xf6F6Bd6eEA2b9A2041328732CcAe4c5e1DD278B7"
     }
   ],
   "latest_l1_generic_block": 0,

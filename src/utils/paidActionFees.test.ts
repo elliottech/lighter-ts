@@ -4,9 +4,11 @@ import { getPaidActionFees } from './getPaidFees'
 
 import {
   INTEGRATOR_APPROVAL_TTL_MS,
+  PAID_ACTION_FEE_RATE,
   PAID_ACTION_FEE_TICKS,
   type PaidActionFeeConfig,
   arePaidActionFeesEnabled,
+  getPaidActionFeeRates,
   getPaidActionIntegratorFees,
   isApprovalExpiryValid,
   isFreePlanTier,
@@ -145,5 +147,21 @@ describe('isValidLighterIntegratorApproval', () => {
 
   it('rejects everything while fee collection is off', () => {
     expect(isValidLighterIntegratorApproval(approval(), DISABLED_CONFIG)).toBe(false)
+  })
+})
+
+describe('getPaidActionFeeRates', () => {
+  it('raises each market rate to at least the paid-action rate', () => {
+    expect(getPaidActionFeeRates({ takerFee: 0, makerFee: -0.00002 })).toEqual({
+      takerFee: PAID_ACTION_FEE_RATE,
+      makerFee: PAID_ACTION_FEE_RATE,
+    })
+  })
+
+  it('keeps a market rate above the paid-action rate', () => {
+    expect(getPaidActionFeeRates({ takerFee: 0.0003, makerFee: 0.0002 })).toEqual({
+      takerFee: 0.0003,
+      makerFee: 0.0002,
+    })
   })
 })

@@ -43,6 +43,13 @@ export const STRATEGIES_WS_AUTH_CHECK_FAILED_ERROR =
 export const STRATEGIES_WS_HELLO_TIMEOUT_MS = 10_000
 /** How long a fetched API public key is used before it is fetched again. */
 export const STRATEGIES_WS_PUBLIC_KEY_TTL_MS = 60_000
+/** The shortest wait between two fetches of the same API key. */
+export const STRATEGIES_WS_KEY_FETCH_MIN_GAP_MS = 2_000
+/** How much longer that wait gets with every fetch since a frame signed by the key was last verified. */
+export const STRATEGIES_WS_KEY_FETCH_GAP_STEP_MS = 1_000
+export const STRATEGIES_WS_KEY_FETCH_MAX_GAP_MS = 15_000
+/** How often the key of every authenticated connection is fetched again, to close those it no longer matches. */
+export const STRATEGIES_WS_KEY_CHECK_INTERVAL_MS = 60_000
 export const STRATEGIES_WS_NO_LOGS_ERROR =
   'Only a server started by the strategies-server launcher keeps logs'
 export const STRATEGIES_WS_LOGS_BUSY_ERROR = 'A logs download is already in progress'
@@ -61,8 +68,8 @@ export interface StrategiesWsServerOptions {
   clock: Clock
   /** The API key indexes a frame may be signed with; a frame signed with any other key is refused. */
   allowedApiKeyIndexes: readonly number[]
-  /** The only account a `hello` may sign in with, null for any. */
-  allowedAccountIndex: number | null
+  /** The only account a `hello` may sign in with. */
+  allowedAccountIndex: number
   /** The version sent in `connected`, null when not run by the launcher. */
   version: string | null
   /** The public key the account registered at the API key index, null when it has none; rejects when it cannot tell. */
@@ -77,6 +84,9 @@ export interface StrategiesWsServerOptions {
   subscribeRegistration: (
     listener: (registration: StrategiesServerRegistration) => void,
   ) => () => void
+  onRegistrationSent: () => void
+  /** Called after a client's hello is verified and accepted. */
+  onAuthenticated?: () => void
   /** Called with the account of the first verified client while the server has none. */
   onRegister: (accountIndex: number) => void
   onUpdate: (version: string) => Promise<UpdateResult>
@@ -117,6 +127,21 @@ interface Connection {
   seq: number
 }
 
+/** The API key an authenticated connection's hello was verified with. */
+interface ConnectionKey {
+  accountIndex: number
+  apiKeyIndex: number
+  publicKey: ApiPublicKey
+}
+
+/** Commands checked only with a key fetched after they arrived, or by a fetch running then. */
+const FETCHED_KEY_COMMANDS: ReadonlySet<string> = new Set<StrategiesServerCommand['kind']>([
+  'start',
+  'remove',
+  'update',
+  'downloadLogs',
+])
+
 const isSameKey = (a: ApiPublicKey | null, b: ApiPublicKey | null) =>
   a?.keyType === b?.keyType && a?.publicKey === b?.publicKey
 
@@ -152,6 +177,8 @@ export const createStrategiesWsServer = ({
   subscribeSignerStatus,
   getRegistration,
   subscribeRegistration,
+  onRegistrationSent,
+  onAuthenticated,
   onRegister,
   onUpdate,
   getPlatform,
@@ -192,7 +219,7 @@ export const createStrategiesWsServer = ({
       else done(false, STRATEGIES_WS_FORBIDDEN_ORIGIN_STATUS, 'Origin not allowed')
     },
   })
-  const authenticated = new Set<WebSocket>()
+  const authenticated = new Map<WebSocket, ConnectionKey>()
   const changed = new Map<string, StrategyRecord | null>()
   // The id of the last error each socket was sent.
   const sentErrorIds = new Map<WebSocket, number>()
@@ -202,15 +229,15 @@ export const createStrategiesWsServer = ({
   const missedPongs = new Map<WebSocket, number>()
   const maxMissedPongs = Math.ceil(pongTimeoutMs / pingIntervalMs)
   let downloading = false
-  const publicKeys = new Map<
-    string,
-    { publicKey: ApiPublicKey | null; fetchedAt: number; request: number }
-  >()
-  let keyRequests = 0
-  const refreshingKeys = new Set<string>()
+  const publicKeys = new Map<string, { publicKey: ApiPublicKey | null; fetchedAt: number }>()
+  // Per key: the fetch running or waiting for its gap, and when the last one started.
+  const keyFetches = new Map<string, Promise<ApiPublicKey | null>>()
+  const keyFetchStarts = new Map<string, { at: number; unverified: number }>()
+  const keyFetchTimers = new Set<number>()
   const helloTimers = new Map<WebSocket, number>()
   let flushTimer: number | null = null
   let pingTimer: number | null = null
+  let keyCheckTimer: number | null = null
   let closed = false
 
   const send = (socket: WebSocket, message: StrategiesServerMessage) => {
@@ -223,7 +250,7 @@ export const createStrategiesWsServer = ({
     const skipped = skippedErrorsCount
     newErrors = []
     skippedErrorsCount = 0
-    for (const socket of authenticated) {
+    for (const socket of authenticated.keys()) {
       const sentId = sentErrorIds.get(socket) ?? 0
       const unsent = errors.filter(({ id }) => id > sentId)
       const last = unsent.at(-1)
@@ -248,19 +275,20 @@ export const createStrategiesWsServer = ({
       else message.removed.push(id)
     }
     changed.clear()
-    for (const socket of authenticated) send(socket, message)
+    for (const socket of authenticated.keys()) send(socket, message)
   }
 
   const unsubscribeSignerStatus = subscribeSignerStatus((status) => {
-    for (const socket of authenticated) send(socket, { kind: 'signer', status })
+    for (const socket of authenticated.keys()) send(socket, { kind: 'signer', status })
   })
 
   const unsubscribeRegistration = subscribeRegistration((registration) => {
-    for (const socket of authenticated) send(socket, { kind: 'authRequired', registration })
+    for (const socket of authenticated.keys()) send(socket, { kind: 'authRequired', registration })
+    if (authenticated.size > 0) onRegistrationSent()
   })
 
   const unsubscribePlatform = subscribePlatform((platform) => {
-    for (const socket of authenticated) send(socket, { kind: 'platform', ...platform })
+    for (const socket of authenticated.keys()) send(socket, { kind: 'platform', ...platform })
   })
 
   const unsubscribeErrors = subscribeErrors((error) => {
@@ -318,7 +346,7 @@ export const createStrategiesWsServer = ({
   }
 
   const promote = () => {
-    for (const socket of authenticated) {
+    for (const socket of authenticated.keys()) {
       if (socket.readyState !== socket.OPEN) continue
       leader = socket
       const { errors, skippedErrorsCount } = readErrors()
@@ -329,9 +357,17 @@ export const createStrategiesWsServer = ({
     }
   }
 
-  const accept = (socket: WebSocket) => {
+  const forget = (socket: WebSocket) => {
+    authenticated.delete(socket)
+    sentErrorIds.delete(socket)
+    if (leader !== socket) return
+    leader = null
+    if (!closed) promote()
+  }
+
+  const accept = (socket: WebSocket, key: ConnectionKey) => {
     clearHelloTimer(socket)
-    authenticated.add(socket)
+    authenticated.set(socket, key)
     const isLeaderConnection = leader === null
     if (isLeaderConnection) leader = socket
     const { errors, skippedErrorsCount } = readErrors()
@@ -347,7 +383,11 @@ export const createStrategiesWsServer = ({
       isLeaderConnection,
     })
     const registration = getRegistration()
-    if (registration) send(socket, { kind: 'authRequired', registration })
+    if (registration) {
+      send(socket, { kind: 'authRequired', registration })
+      onRegistrationSent()
+    }
+    onAuthenticated?.()
   }
 
   const isGone = (socket: WebSocket) => closed || socket.readyState !== socket.OPEN
@@ -416,55 +456,129 @@ export const createStrategiesWsServer = ({
     helloTimers.delete(socket)
   }
 
-  // Resolves to whether an allowed key the account has registered at the frame's index signed it, rejects
-  // when the key cannot be fetched. A key is fetched again once it is old or does not match, so a
-  // rotated key works at once and a revoked one stops within the TTL.
-  const isSignedByAccount = async (
+  // A revoked key, or one replaced at its index, closes the connections it authenticated.
+  const closeConnectionsNotSignedWith = (id: string, publicKey: ApiPublicKey | null) => {
+    const dropped = [...authenticated]
+      .filter(
+        ([, key]) =>
+          `${key.accountIndex}:${key.apiKeyIndex}` === id && !isSameKey(key.publicKey, publicKey),
+      )
+      .map(([socket]) => socket)
+    // All of them leave first, so none of them is promoted to leader on the way out.
+    for (const socket of dropped) authenticated.delete(socket)
+    for (const socket of dropped) {
+      forget(socket)
+      if (!isGone(socket)) reject(socket)
+    }
+  }
+
+  // Unauthenticated frames trigger these fetches, so one key is fetched at most once per gap and
+  // the frames that need it wait for that fetch. Only a fetch some frame asked for can grow the gap.
+  const fetchPublicKey = (
+    id: string,
+    accountIndex: number,
+    apiKeyIndex: number,
+    forFrame = true,
+  ) => {
+    const pending = keyFetches.get(id)
+    if (pending) return pending
+    const last = keyFetchStarts.get(id)
+    const gap = last
+      ? Math.min(
+          STRATEGIES_WS_KEY_FETCH_MIN_GAP_MS +
+            last.unverified * STRATEGIES_WS_KEY_FETCH_GAP_STEP_MS,
+          STRATEGIES_WS_KEY_FETCH_MAX_GAP_MS,
+        )
+      : 0
+    const wait = last ? last.at + gap - clock.now() : 0
+    const run = async () => {
+      const fetchedAt = clock.now()
+      keyFetchStarts.set(id, {
+        at: fetchedAt,
+        unverified: (keyFetchStarts.get(id)?.unverified ?? 0) + (forFrame ? 1 : 0),
+      })
+      const publicKey = await getPublicKey(accountIndex, apiKeyIndex)
+      publicKeys.set(id, { publicKey, fetchedAt })
+      closeConnectionsNotSignedWith(id, publicKey)
+      return publicKey
+    }
+    const fetch = (
+      wait > 0
+        ? new Promise<void>((resolve) => {
+            const timer = clock.setTimeout(() => {
+              keyFetchTimers.delete(timer)
+              resolve()
+            }, wait)
+            keyFetchTimers.add(timer)
+          }).then(run)
+        : run()
+    ).finally(() => keyFetches.delete(id))
+    keyFetches.set(id, fetch)
+    return fetch
+  }
+
+  const isSignedWith = async (
     { accountIndex, apiKeyIndex, payload, signature }: StrategiesServerClientFrame,
+    publicKey: ApiPublicKey | null,
+  ) => {
+    const signed = publicKey !== null && (await verifySignature(publicKey, payload, signature))
+    const start = keyFetchStarts.get(`${accountIndex}:${apiKeyIndex}`)
+    if (signed && start) start.unverified = 0
+    return signed
+  }
+
+  // Resolves to the allowed key the account has registered at the frame's index when it signed the
+  // frame, null otherwise, and rejects when the key cannot be fetched. A key is fetched again once it
+  // is old or does not match, so a rotated key works within a gap and a revoked one stops within the TTL.
+  const signingKeyOf = async (
+    frame: StrategiesServerClientFrame,
     allowStaleKey: boolean,
-  ): Promise<boolean> => {
-    if (!apiKeyIndexes.has(apiKeyIndex)) return false
+  ): Promise<ApiPublicKey | null> => {
+    const { accountIndex, apiKeyIndex } = frame
+    if (!apiKeyIndexes.has(apiKeyIndex)) return null
     const id = `${accountIndex}:${apiKeyIndex}`
     const cached = publicKeys.get(id) ?? null
     const isFresh =
       cached !== null && clock.now() - cached.fetchedAt < STRATEGIES_WS_PUBLIC_KEY_TTL_MS
-    const isSignedBy = async (publicKey: ApiPublicKey | null) =>
-      publicKey !== null && (await verifySignature(publicKey, payload, signature))
-    if (isFresh && (await isSignedBy(cached.publicKey))) return true
-    const fetchPublicKey = async () => {
-      const request = ++keyRequests
-      const fetchedAt = clock.now()
-      const publicKey = await getPublicKey(accountIndex, apiKeyIndex)
-      // A slow response must not overwrite a newer one, which may have seen the key revoked.
-      const newest = request > (publicKeys.get(id)?.request ?? 0)
-      if (newest && accountIndex === getAccountIndex()) {
-        publicKeys.set(id, { publicKey, fetchedAt, request })
-      }
-      return publicKey
-    }
+    const signedBy = async (publicKey: ApiPublicKey | null) =>
+      publicKey !== null && (await isSignedWith(frame, publicKey)) ? publicKey : null
+    const freshKey = isFresh ? await signedBy(cached.publicKey) : null
+    if (freshKey) return freshKey
     // A stop or an ack does not wait on a slow backend; the refresh still lets a revoked key lapse.
-    if (allowStaleKey && cached !== null && !isFresh && (await isSignedBy(cached.publicKey))) {
-      if (!refreshingKeys.has(id)) {
-        refreshingKeys.add(id)
-        fetchPublicKey()
-          .catch(() => {})
-          .finally(() => refreshingKeys.delete(id))
-      }
-      return true
+    const staleKey =
+      allowStaleKey && cached !== null && !isFresh ? await signedBy(cached.publicKey) : null
+    if (staleKey) {
+      fetchPublicKey(id, accountIndex, apiKeyIndex).catch(() => {})
+      return staleKey
     }
     let publicKey: ApiPublicKey | null
     try {
-      publicKey = await fetchPublicKey()
+      publicKey = await fetchPublicKey(id, accountIndex, apiKeyIndex)
     } catch (error) {
-      if (allowStaleKey && cached !== null && !isFresh) return false
+      if (allowStaleKey && cached !== null && !isFresh) return null
       throw error
     }
-    if (isFresh && isSameKey(publicKey, cached.publicKey)) return false
-    return isSignedBy(publicKey)
+    if (isFresh && isSameKey(publicKey, cached.publicKey)) return null
+    return signedBy(publicKey)
   }
 
   const isCurrent = (connection: Connection, frame: StrategiesServerClientFrame) =>
     frame.challenge === connection.challenge && frame.seq > connection.seq
+
+  // Started when the frame arrives, so the frames of a burst share one fetch.
+  const fetchKeyFor = (connection: Connection, frame: StrategiesServerClientFrame) => {
+    const { accountIndex, apiKeyIndex } = frame
+    if (
+      frame.challenge !== connection.challenge ||
+      accountIndex !== getAccountIndex() ||
+      !apiKeyIndexes.has(apiKeyIndex)
+    ) {
+      return null
+    }
+    const fetch = fetchPublicKey(`${accountIndex}:${apiKeyIndex}`, accountIndex, apiKeyIndex)
+    fetch.catch(() => {})
+    return fetch
+  }
 
   // A stop or an ack still runs when its client disconnected while it was queued, and is
   // checked with the last key fetched when the backend cannot be reached.
@@ -472,16 +586,22 @@ export const createStrategiesWsServer = ({
     socket: WebSocket,
     connection: Connection,
     frame: StrategiesServerClientFrame,
+    fetchedKey: Promise<ApiPublicKey | null> | null,
   ) => {
     const { command } = frame
     if (command.kind === 'hello') return
     const keepsRunning = command.kind === 'stop' || command.kind === 'ackErrors'
+    const isSigned = async () => {
+      if (!FETCHED_KEY_COMMANDS.has(command.kind))
+        return (await signingKeyOf(frame, keepsRunning)) !== null
+      return fetchedKey !== null && isSignedWith(frame, await fetchedKey)
+    }
     let authorized: boolean
     try {
       authorized =
         isCurrent(connection, frame) &&
         frame.accountIndex === getAccountIndex() &&
-        (await isSignedByAccount(frame, keepsRunning))
+        (await isSigned())
     } catch (error) {
       onError(error)
       refuse(socket, command, STRATEGIES_WS_AUTH_CHECK_FAILED_ERROR)
@@ -500,19 +620,21 @@ export const createStrategiesWsServer = ({
     frame: StrategiesServerClientFrame,
   ) => {
     const accountIndex = getAccountIndex() ?? frame.accountIndex
-    const valid =
+    const publicKey =
       isCurrent(connection, frame) &&
       frame.accountIndex === accountIndex &&
-      (allowedAccountIndex === null || accountIndex === allowedAccountIndex) &&
-      (await isSignedByAccount(frame, false))
+      accountIndex === allowedAccountIndex
+        ? await signingKeyOf(frame, false)
+        : null
     if (isGone(socket)) return
-    if (!valid) {
+    if (!publicKey) {
       reject(socket)
       return
     }
     connection.seq = frame.seq
     if (getAccountIndex() === null) onRegister(accountIndex)
-    if (getAccountIndex() === accountIndex) accept(socket)
+    if (getAccountIndex() === accountIndex)
+      accept(socket, { accountIndex, apiKeyIndex: frame.apiKeyIndex, publicKey })
     else reject(socket)
   }
 
@@ -525,12 +647,8 @@ export const createStrategiesWsServer = ({
     socket.on('pong', () => missedPongs.set(socket, 0))
     socket.on('close', () => {
       clearHelloTimer(socket)
-      authenticated.delete(socket)
-      sentErrorIds.delete(socket)
       missedPongs.delete(socket)
-      if (leader !== socket) return
-      leader = null
-      if (!closed) promote()
+      forget(socket)
     })
     const connection: Connection = { challenge: randomBytes(32).toString('hex'), seq: -1 }
     send(socket, { kind: 'challenge', challenge: connection.challenge })
@@ -562,7 +680,12 @@ export const createStrategiesWsServer = ({
       // Frames are ignored while the hello is being checked.
       if (!authenticated.has(socket)) return
       if (frame.command.kind === 'ackErrors' && leader !== socket) return
-      commands = commands.then(() => handleCommand(socket, connection, frame)).catch(onError)
+      const fetchedKey = FETCHED_KEY_COMMANDS.has(frame.command.kind)
+        ? fetchKeyFor(connection, frame)
+        : null
+      commands = commands
+        .then(() => handleCommand(socket, connection, frame, fetchedKey))
+        .catch(onError)
     })
   })
 
@@ -581,6 +704,17 @@ export const createStrategiesWsServer = ({
     }
   }
 
+  // Idle connections send no frame that would fetch their key, so it is fetched for them.
+  const checkConnectionKeys = () => {
+    keyCheckTimer = clock.setTimeout(checkConnectionKeys, STRATEGIES_WS_KEY_CHECK_INTERVAL_MS)
+    const keys = new Map<string, ConnectionKey>()
+    for (const key of authenticated.values())
+      keys.set(`${key.accountIndex}:${key.apiKeyIndex}`, key)
+    for (const [id, { accountIndex, apiKeyIndex }] of keys) {
+      fetchPublicKey(id, accountIndex, apiKeyIndex, false).catch(() => {})
+    }
+  }
+
   const listening = new Promise<AddressInfo>((resolve, reject) => {
     server.once('listening', () => resolve(server.address() as AddressInfo))
     server.once('error', reject)
@@ -588,6 +722,7 @@ export const createStrategiesWsServer = ({
   httpsServer?.listen(port, host)
   flushTimer = clock.setTimeout(flush, STRATEGIES_WS_UPDATE_INTERVAL_MS)
   pingTimer = clock.setTimeout(ping, pingIntervalMs)
+  keyCheckTimer = clock.setTimeout(checkConnectionKeys, STRATEGIES_WS_KEY_CHECK_INTERVAL_MS)
 
   return {
     listening,
@@ -603,8 +738,12 @@ export const createStrategiesWsServer = ({
       flushTimer = null
       if (pingTimer !== null) clock.clearTimeout(pingTimer)
       pingTimer = null
+      if (keyCheckTimer !== null) clock.clearTimeout(keyCheckTimer)
+      keyCheckTimer = null
       for (const timer of helloTimers.values()) clock.clearTimeout(timer)
       helloTimers.clear()
+      for (const timer of keyFetchTimers) clock.clearTimeout(timer)
+      keyFetchTimers.clear()
       for (const socket of server.clients) socket.terminate()
       return new Promise((resolve, reject) => {
         server.close((error) => {

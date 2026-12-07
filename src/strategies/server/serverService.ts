@@ -217,8 +217,8 @@ export interface InstallServiceOptions {
   ownLauncher: string
   /** The config the service starts with, copied into home as .env. */
   envFile: string
-  /** STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX of that config, null for any account. */
-  allowedAccountIndex: number | null
+  /** STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX of that config. */
+  allowedAccountIndex: number
   log: (message: string) => void
 }
 

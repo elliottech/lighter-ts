@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { compareVersions, isPrereleaseVersion } from '../../utils/compareVersions'
 import { SERVER_ENTRY, versionDir, versionsDir, writeCurrentVersion } from './serverHome'
 
 /** The npm registry and package the server's versions are published in. */
@@ -19,20 +20,6 @@ export interface UpdatePolicy {
   allowDowngrade: boolean
 }
 
-const parseVersion = (version: string) => {
-  const dash = version.indexOf('-')
-  const core = (dash === -1 ? version : version.slice(0, dash)).split('.').map(Number)
-  return { core, isPrerelease: dash !== -1 }
-}
-
-const compareCores = (a: readonly number[], b: readonly number[]): number => {
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0)
-    if (diff !== 0) return diff
-  }
-  return 0
-}
-
 /**
  * Why a server running `current` refuses to update to `target`, null when it
  * may. A pre-release server may go anywhere; a release server only to a newer
@@ -44,15 +31,13 @@ export const refuseUpdate = (
   target: string,
   { allowPrerelease, allowDowngrade }: UpdatePolicy,
 ): string | null => {
-  const from = parseVersion(current)
-  const to = parseVersion(target)
-  if (from.isPrerelease) return null
-  if (to.isPrerelease) {
+  if (isPrereleaseVersion(current)) return null
+  if (isPrereleaseVersion(target)) {
     return allowPrerelease
       ? null
       : `${target} is a pre-release, which this server only installs with STRATEGIES_ALLOW_PRERELEASE_UPDATES=true`
   }
-  if (!allowDowngrade && compareCores(to.core, from.core) < 0) {
+  if (!allowDowngrade && compareVersions(target, current) < 0) {
     return `${target} is older than the running ${current}, which this server only installs with STRATEGIES_ALLOW_DOWNGRADE=true`
   }
   return null

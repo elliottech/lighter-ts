@@ -54,6 +54,7 @@ const defaultMarketsRiskSortingState = [{ id: 'openInterestCap', desc: true }]
 export const defaultPreferences = {
   aggregateByOrder: false,
   showRawPrices: false,
+  disableMarketMultipliers: false,
   showMarkPriceCandles: false,
   showBuySellMarks: true,
   showOrderLines: true,
@@ -144,6 +145,7 @@ export const defaultPreferences = {
   atomicIsTwap: false,
   atomicAutoBalance: true,
   resolveEnsNames: true,
+  groupInputDigits: false,
   currentRfqIds: {} as Record<string, Record<string, number>>,
   rfqOrderBookSnapshots: {} as Record<string, Record<string, RfqOrderBookSnapshot>>,
   strategiesServers: {} as Record<string, StrategiesServerInfo>,
@@ -163,6 +165,7 @@ const userPreferencesSchema = z
       .object({
         aggregateByOrder: z.boolean().catch(defaultPreferences.aggregateByOrder),
         showRawPrices: z.boolean().catch(defaultPreferences.showRawPrices),
+        disableMarketMultipliers: z.boolean().catch(defaultPreferences.disableMarketMultipliers),
         showMarkPriceCandles: z.boolean().catch(defaultPreferences.showMarkPriceCandles),
         showBuySellMarks: z.boolean().catch(defaultPreferences.showBuySellMarks),
         showOrderLines: z.boolean().catch(defaultPreferences.showOrderLines),
@@ -363,6 +366,7 @@ const userPreferencesSchema = z
         atomicIsTwap: z.boolean().catch(defaultPreferences.atomicIsTwap),
         atomicAutoBalance: z.boolean().catch(defaultPreferences.atomicAutoBalance),
         resolveEnsNames: z.boolean().catch(defaultPreferences.resolveEnsNames),
+        groupInputDigits: z.boolean().catch(defaultPreferences.groupInputDigits),
         strategiesServers: z
           .record(z.string().regex(/^\d+$/), strategiesServerInfoSchema)
           .catch(defaultPreferences.strategiesServers),

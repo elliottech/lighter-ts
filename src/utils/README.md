@@ -25,6 +25,8 @@ values should be in the range `(0.1, 10)`.
 | `realPriceToDisplay` / `displayPriceToReal` | price, both ways |
 | `realCandlesticksToDisplay` | OHLC + base volume in one pass |
 | `getDisplayDecimals` | derives `display_price_decimals` / `display_size_decimals` from the market's decimals and multiplier |
+| `withoutMultiplier` | forces multiplier `1` and recomputes the display decimals when the `disableMarketMultipliers` preference is on; applied when the market and asset metas are loaded |
+| `getMultiplierMarketIds` | lists the markets whose API multiplier is not `1`, read before `withoutMultiplier` runs |
 
 Two subtleties:
 

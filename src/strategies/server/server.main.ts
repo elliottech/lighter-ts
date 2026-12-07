@@ -132,7 +132,7 @@ const tlsSettings = await readTlsSettings()
 const wsHost = readEnv('STRATEGIES_WS_HOST') ?? (tlsSettings ? '0.0.0.0' : '127.0.0.1')
 const wsPort = readWsPort(tlsSettings?.httpPort ?? null)
 const wsAllowedApiKeyIndexes = readAllowedApiKeyIndexes()
-const wsAllowedAccountIndex = readAllowedAccountIndex(tlsSettings !== null)
+const wsAllowedAccountIndex = readAllowedAccountIndex()
 checkRegisteredAccountIndex(
   wsAllowedAccountIndex,
   db.readSigner()?.accountIndex ?? db.readPendingSigner()?.accountIndex ?? null,
@@ -187,13 +187,6 @@ if (!tlsCertificate && !isLoopbackHost(wsHost)) {
     `WARNING: STRATEGIES_WS_HOST=${wsHost} is reachable from other machines and the websocket has no TLS: ` +
       'every command and every update crosses the network in clear text. ' +
       'Bind to 127.0.0.1, or set STRATEGIES_TLS_IP to serve it over wss://.\n',
-  )
-}
-if (wsAllowedAccountIndex === null && !isLoopbackHost(wsHost)) {
-  process.stderr.write(
-    `WARNING: STRATEGIES_WS_HOST=${wsHost} is reachable from other machines and any Lighter account may sign in: ` +
-      'until yours does, someone else can claim the server. ' +
-      'Set STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX to your account index.\n',
   )
 }
 
@@ -365,6 +358,8 @@ const wsServer = createStrategiesWsServer({
   subscribePlatform: platformMonitor.subscribePlatform,
   getRegistration: supervisor.getRegistration,
   subscribeRegistration: supervisor.subscribeRegistration,
+  onRegistrationSent: supervisor.onRegistrationSent,
+  onAuthenticated: supervisor.checkSigner,
   onRegister: supervisor.register,
   onUpdate: update,
   onCommand: supervisor.send,

@@ -86,7 +86,7 @@ let cwd: string
 let launcher: string
 let logs: string[]
 
-const install = (envFile = join(cwd, '.env'), allowedAccountIndex: number | null = null) =>
+const install = (envFile = join(cwd, '.env'), allowedAccountIndex = 678) =>
   installService({
     home,
     node: '/usr/bin/node',
@@ -249,9 +249,9 @@ describe('installService on Linux', () => {
       expect(state.calls.at(-1)).toBe(`systemctl --user start ${SYSTEMD_UNIT}`)
     })
 
-    it.each([678, null])('installs with allowed account %s', (allowed) => {
+    it('installs with the registered account allowed', () => {
       installed()
-      install(undefined, allowed)
+      install(undefined, 678)
       expect(readFileSync(join(home, '.env'), 'utf8')).toBe('NEW=1\n')
       expect(state.calls).toContain(`systemctl --user restart ${SYSTEMD_UNIT}`)
     })

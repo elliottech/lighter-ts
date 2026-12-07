@@ -73,9 +73,9 @@ describe('behavior predicates', () => {
   it('reads the instance keys for the maintenance timer', () => {
     expect(ENVS.map((env) => getMaintenanceKeysOf(env).timer)).toEqual([
       'rh_maintenance_timer',
-      'rh_maintenance_timer',
+      'rh_testnet_maintenance_timer',
       'maintenance_timer',
-      'test_maintenance_timer',
+      'testnet_maintenance_timer',
       'test_maintenance_timer',
     ])
   })
@@ -86,8 +86,8 @@ describe('behavior predicates', () => {
       body: 'acme_maintenance_scheduled_body',
     })
     expect(getMaintenanceKeysOf('acme-testnet' as Env)).toEqual({
-      timer: 'acme_maintenance_timer',
-      body: 'test_maintenance_scheduled_body',
+      timer: 'acme_testnet_maintenance_timer',
+      body: 'acme_testnet_maintenance_scheduled_body',
     })
   })
 })

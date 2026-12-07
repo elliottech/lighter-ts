@@ -11,6 +11,10 @@ export type Fallbacks = {
   l1Info: Layer1BasicInfo
   systemConfig: SystemConfig
   feeTiers: BackendFeeTiers
+  marketsVolatility?: {
+    volatility: Record<string, number>
+    mean: Record<string, number>
+  }
 }
 
 export type TokensOnlyFallbacks = Pick<Fallbacks, 'env'> & Required<Pick<Fallbacks, 'tokens'>>

@@ -5,8 +5,9 @@ import { convertDetailedAccount } from '../utils/restApiConversion'
 import { useUserAddress } from './useUserAddress'
 import { apis } from '../lib/apis'
 import { useLighterStore } from '../store/useLighterStore'
+import { selectFeeTierConfigs } from '../store/orderbook/selectors'
 import { selectUserTier } from '../store/user/selectors'
-import { getMaxSubAccountCount } from '../utils/getMaxSubAccountCount'
+import { getTierConfig } from '../utils/fees'
 
 const POLL_INTERVAL_MS = 5 * 1000
 const POLL_WINDOW_MS = 60 * 1000
@@ -135,9 +136,10 @@ export const useAccounts = (
 export const useSubAccountUsage = () => {
   const { subAccounts, publicPoolAccounts } = useAccounts()
   const userTier = useLighterStore(selectUserTier)
+  const feeTierConfigs = useLighterStore(selectFeeTierConfigs)
 
   const used = subAccounts.length + publicPoolAccounts.length
-  const max = getMaxSubAccountCount(userTier)
+  const max = getTierConfig(feeTierConfigs, userTier).maxSubAccounts
 
   return { used, max, atLimit: used >= max }
 }

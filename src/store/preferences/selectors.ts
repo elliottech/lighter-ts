@@ -9,6 +9,9 @@ export const selectOrderBookGroupBy = (state: PreferencesSlice) =>
 export const selectMarketTradesFilterBy = (state: PreferencesSlice) =>
   state.preferences.marketTradesFilterBy
 
+export const selectDisableMarketMultipliers = (state: PreferencesSlice) =>
+  state.preferences.disableMarketMultipliers
+
 export const selectMaxSlippage = (state: PreferencesSlice) => state.preferences.maxSlippage
 
 export const selectBOPriceTolerance = (state: PreferencesSlice) =>

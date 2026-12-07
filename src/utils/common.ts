@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 
 import { AccountAccountTypeEnum } from 'zklighter-perps'
+import { getEnvKeyPrefix } from '../lib/env'
 import type { OrderBookDetail, SpotOrderBookDetail } from '../types/compatibility'
 import { OrderType } from '../types/order'
 
@@ -109,8 +110,8 @@ export const isMaintenanceMode = (t: TFunction, key?: string) => {
   return maintenanceScheduledBody !== ''
 }
 
-export const isPublicPoolMaintenanceMode = (t: TFunction, key?: string) => {
-  const publicPoolMaintenanceScheduledBody = t(key ?? 'public_pool_maintenance_body', {
+export const isPublicPoolMaintenanceMode = (t: TFunction) => {
+  const publicPoolMaintenanceScheduledBody = t(`${getEnvKeyPrefix()}public_pool_maintenance_body`, {
     defaultValue: '',
     lng: 'en',
     ns: 'settings',

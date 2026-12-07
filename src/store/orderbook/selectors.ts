@@ -40,7 +40,6 @@ import {
   selectUpcomingSymbols,
 } from './metadataSelectors'
 
-export const LLP_ASSET_ID = 42
 export const LIT_ASSET_ID = 2
 export const USDC_ASSET_ID = 3
 export const LIT_MARKET_ID = 120
@@ -117,6 +116,9 @@ export const selectAssetsStats = (state: OrderBookSlice) => state.assetsStats
 const selectL1AssetBalances = (state: OrderBookSlice) => state.l1AssetBalances
 
 export const selectCurrentMarketId = (state: OrderBookSlice) => state.currentMarketId
+
+export const selectCurrentMarketHasMultiplier = (state: OrderBookSlice) =>
+  state.multiplierMarketIds.includes(state.currentMarketId)
 
 export const selectBOCurrentMarket = (state: OrderBookSlice) => state.currentBOMarket
 
