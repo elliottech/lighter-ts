@@ -230,6 +230,9 @@ describe('parseWorkerInput', () => {
       signer: null,
     })
     expect(parseWorkerInput(JSON.stringify(start))).toEqual(start)
+    expect(parseWorkerInput(JSON.stringify({ kind: 'checkSigner' }))).toEqual({
+      kind: 'checkSigner',
+    })
   })
 
   it('rejects auth and malformed authenticate messages', () => {

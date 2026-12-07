@@ -1,6 +1,6 @@
 import type { StrategyKind } from '../engine/types'
 import type { MainToWorker } from '../worker/protocol'
-import type { ServerWorkerAuthMessage } from './serverProtocol'
+import type { ServerToWorker, ServerWorkerAuthMessage } from './serverProtocol'
 import type {
   StrategiesServerAckErrors,
   StrategiesServerCommand,
@@ -156,8 +156,9 @@ export const parseClientInput = (line: string): StrategiesServerClientFrame => {
 }
 
 /** Parses one stdin line of the worker process, which only the server writes to. */
-export const parseWorkerInput = (line: string): MainToWorker | ServerWorkerAuthMessage => {
+export const parseWorkerInput = (line: string): ServerToWorker => {
   const msg = parseObject(line)
+  if (msg.kind === 'checkSigner') return { kind: 'checkSigner' }
   if (msg.kind === 'authenticate') {
     if (msg.signer !== null && !isObject(msg.signer)) {
       throw new Error('authenticate signer must be an object or null')

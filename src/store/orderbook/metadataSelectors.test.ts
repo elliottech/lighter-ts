@@ -10,7 +10,8 @@ import {
   selectPerpsOrderBookMetas,
   selectUpcomingSymbols,
 } from './metadataSelectors'
-import { selectIsUpcomingMarket } from './selectors'
+import { selectCurrentMarketHasMultiplier, selectIsUpcomingMarket } from './selectors'
+import { useLighterStore } from '../useLighterStore'
 
 type State = Parameters<typeof selectIsUpcomingMarket>[0]
 
@@ -70,5 +71,21 @@ describe('UPCOMING markets opened with enableMarkets', () => {
     expect(marketIds(selectPerpsOrderBookMetas(state))).toEqual([-2])
     expect(marketIds(selectSpotOrderBookMetas(state))).toEqual([-3])
     expect(selectUpcomingSymbols(state)).toEqual(new Set(['PERP', 'SPOT/USDC']))
+  })
+})
+
+describe('selectCurrentMarketHasMultiplier', () => {
+  const state = (currentMarketId: number) => ({
+    ...useLighterStore.getState(),
+    currentMarketId,
+    multiplierMarketIds: [2057, 2058],
+  })
+
+  it('is true on a market whose API multiplier is not 1', () => {
+    expect(selectCurrentMarketHasMultiplier(state(2057))).toBe(true)
+  })
+
+  it('is false on a market with multiplier 1', () => {
+    expect(selectCurrentMarketHasMultiplier(state(PERPS_ID))).toBe(false)
   })
 })

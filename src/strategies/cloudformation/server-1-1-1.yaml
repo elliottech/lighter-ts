@@ -1,0 +1,288 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Lighter strategies server on an EC2 instance with an Elastic IP, managed through SSM Session Manager.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Lighter }
+        Parameters: [LighterEnv, ServerVersion, AccountIndex, IsPoolAccount, AllowedOrigins]
+      - Label: { default: Machine }
+        Parameters: [InstanceType, ImageId]
+    ParameterLabels:
+      LighterEnv: { default: Lighter environment }
+      ServerVersion: { default: Strategies server version }
+      AccountIndex: { default: Account index allowed to use the server }
+      IsPoolAccount: { default: Pool account }
+      AllowedOrigins: { default: Allowed frontend origins }
+
+Parameters:
+  LighterEnv:
+    Type: String
+    Default: mainnet
+    AllowedValues: [mainnet, testnet, staging, robinhood-mainnet, robinhood-testnet]
+  ServerVersion:
+    Type: String
+    Default: 1.1.1
+    AllowedPattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    Description: The lighter-ts release to install.
+  AccountIndex:
+    Type: String
+    AllowedPattern: "^[0-9]+$"
+    Description: Your account index.
+  IsPoolAccount:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  AllowedOrigins:
+    Type: String
+    Default: https://app.lighter.xyz
+    Description: Comma-separated browser origins allowed to connect.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    AllowedValues: [t4g.micro, t4g.small, t4g.medium]
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+
+Mappings:
+  Node:
+    Runtime: { Version: v22.23.5 }
+  Envs:
+    mainnet: { ChainId: "304" }
+    testnet: { ChainId: "300" }
+    staging: { ChainId: "300" }
+    robinhood-mainnet: { ChainId: "466324" }
+    robinhood-testnet: { ChainId: "300" }
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.80.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.80.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId: !Ref RouteTable
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Strategies server websocket (443) and Lets Encrypt HTTP challenge (80)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+
+  NetworkInterface:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref Subnet
+      GroupSet: [!Ref SecurityGroup]
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+
+  ElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ElasticIp.AllocationId
+      NetworkInterfaceId: !Ref NetworkInterface
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: [ElasticIpAssociation, DefaultRoute, SubnetRouteTable]
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled }
+      NetworkInterfaces:
+        - NetworkInterfaceId: !Ref NetworkInterface
+          DeviceIndex: "0"
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeType: gp3, VolumeSize: 16, Encrypted: true }
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            set -Eeuo pipefail
+            exec > >(tee -a /var/log/strategies-server-setup.log) 2>&1
+
+            signal() {
+              curl -fsS -X PUT -H 'Content-Type:' --data-binary "{\"Status\":\"$1\",\"Reason\":\"$2\",\"UniqueId\":\"setup\",\"Data\":\"$2\"}" "$STEP_HANDLE"
+            }
+            begin_step() { STEP_HANDLE=$1; STEP_NAME=$2; echo "=== $STEP_NAME"; }
+            complete_step() { signal SUCCESS "$STEP_NAME: $1"; }
+            fail_step() { signal FAILURE "$(printf '%s failed at line %s: %s' "$STEP_NAME" "$1" "$2" | tr -d '"\\' | tr '\n' ' ' | head -c 400)"; }
+            trap 'fail_step $LINENO "$BASH_COMMAND"' ERR
+
+            begin_step '${Step1Handle}' 'Step 1/5'
+            dnf install -y libatomic tar gzip
+            complete_step 'packages installed'
+
+            begin_step '${Step2Handle}' 'Step 2/5'
+            NODE_VERSION=${NodeVersion}
+            NODE_TARBALL=node-$NODE_VERSION-linux-arm64.tar.gz
+            cd /tmp
+            curl -fsSLO https://nodejs.org/dist/$NODE_VERSION/$NODE_TARBALL
+            curl -fsSL https://nodejs.org/dist/$NODE_VERSION/SHASUMS256.txt | grep " $NODE_TARBALL\$" | sha256sum -c -
+            mkdir -p /opt/nodejs
+            tar -xzf $NODE_TARBALL -C /opt/nodejs --strip-components=1
+            rm $NODE_TARBALL
+            ln -sf /opt/nodejs/bin/node /opt/nodejs/bin/npm /opt/nodejs/bin/npx /usr/local/bin/
+            complete_step "Node $NODE_VERSION installed"
+
+            begin_step '${Step3Handle}' 'Step 3/5'
+            echo net.ipv4.ip_unprivileged_port_start=80 > /etc/sysctl.d/50-lighter-strategies.conf
+            sysctl --system
+
+            SERVICE_USER=ec2-user
+            SERVICE_UID=$(id -u $SERVICE_USER)
+            loginctl enable-linger $SERVICE_USER
+            for _ in $(seq 60); do [ -S /run/user/$SERVICE_UID/bus ] && break; sleep 1; done
+
+            for _ in $(seq 60); do [ "$(curl -fsS https://checkip.amazonaws.com || true)" = '${ElasticIp}' ] && break; sleep 2; done
+
+            SERVER_HOME=/home/$SERVICE_USER/.lighter-strategies-server
+            install -d -m 700 -o $SERVICE_USER -g $SERVICE_USER $SERVER_HOME
+            install -m 600 -o $SERVICE_USER -g $SERVICE_USER /dev/null $SERVER_HOME/.env
+            cat > $SERVER_HOME/.env <<'EOF'
+            LIGHTER_ENV=${LighterEnv}
+            LIGHTER_CHAIN_ID=${ChainId}
+            LIGHTER_IS_POOL_ACCOUNT=${IsPoolAccount}
+            STRATEGIES_WS_ALLOWED_ORIGINS=${AllowedOrigins}
+            STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX=${AccountIndex}
+            STRATEGIES_WS_HOST=0.0.0.0
+            STRATEGIES_WS_PORT=443
+            STRATEGIES_TLS_IP=${ElasticIp}
+            EOF
+            complete_step 'system configured'
+
+            begin_step '${Step4Handle}' 'Step 4/5'
+            cd $SERVER_HOME
+            sudo -u $SERVICE_USER -H env \
+              XDG_RUNTIME_DIR=/run/user/$SERVICE_UID \
+              DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$SERVICE_UID/bus \
+              PATH=/usr/local/bin:/usr/bin:/bin \
+              npx --yes --package=lighter-ts@${ServerVersion} strategies-server install-service
+            complete_step "strategies server ${ServerVersion} installed with a TLS certificate"
+
+            begin_step '${Step5Handle}' 'Step 5/5'
+            for _ in $(seq 60); do ss -Htln 'sport = :443' | grep -q . && break; sleep 2; done
+            ss -Htln 'sport = :443' | grep -q .
+            complete_step 'server listening on 443'
+          - ChainId: !FindInMap [Envs, !Ref LighterEnv, ChainId]
+            NodeVersion: !FindInMap [Node, Runtime, Version]
+
+  Step1Handle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  Step1of5PackagesInstalled:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: Instance
+    Properties:
+      Handle: !Ref Step1Handle
+      Timeout: "1200"
+
+  Step2Handle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  Step2of5NodeInstalled:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: Instance
+    Properties:
+      Handle: !Ref Step2Handle
+      Timeout: "1200"
+
+  Step3Handle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  Step3of5SystemConfigured:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: Instance
+    Properties:
+      Handle: !Ref Step3Handle
+      Timeout: "1200"
+
+  Step4Handle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  Step4of5ServerInstalled:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: Instance
+    Properties:
+      Handle: !Ref Step4Handle
+      Timeout: "1200"
+
+  Step5Handle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  Step5of5ServerListening:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: Instance
+    Properties:
+      Handle: !Ref Step5Handle
+      Timeout: "1200"
+
+Outputs:
+  ServerUrl:
+    Description: Strategies server URL to enter in the Lighter frontend
+    Value: !Sub "Add this server by ip: ${ElasticIp}"

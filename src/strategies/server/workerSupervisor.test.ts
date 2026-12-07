@@ -251,6 +251,7 @@ describe('createWorkerSupervisor', () => {
         kind: 'registration',
         registration: { ...REGISTRATION, seed: 'cd' },
       })
+      made.supervisor.onRegistrationSent()
       return made
     }
 
@@ -287,6 +288,37 @@ describe('createWorkerSupervisor', () => {
       expect(getPublicKey).toHaveBeenCalledTimes(REGISTRATION_POLL_MAX_MS / REGISTRATION_POLL_MS)
       expect(clock.now()).toBe(REGISTRATION_POLL_MAX_MS)
       expect(workers).toHaveLength(1)
+    })
+
+    it('does not check while no client was sent the registration', () => {
+      const { clock, workers } = make(SIGNER)
+      workers[0]?.handlers.onMessage({ kind: 'initialised' })
+      workers[0]?.handlers.onMessage({ kind: 'signerFailed', error: 'key revoked' })
+      workers[0]?.handlers.onMessage({
+        kind: 'registration',
+        registration: { ...REGISTRATION, seed: 'cd' },
+      })
+
+      expect(clock.pendingCount()).toBe(0)
+    })
+
+    it('adopts a key registered from a refreshed registration after the first 10 minutes', async () => {
+      const { supervisor, clock, workers, listed } = rejected()
+
+      while (clock.now() < 9 * 60_000) await poll(clock)
+      workers[0]?.handlers.onMessage({
+        kind: 'registration',
+        registration: { ...REGISTRATION, seed: 'cd', expiredAt: 1_200_000 },
+      })
+      supervisor.onRegistrationSent()
+      while (clock.now() < 15 * 60_000) await poll(clock)
+      expect(workers).toHaveLength(1)
+
+      listed.key = REGISTERED_KEY
+      await poll(clock)
+
+      expect(workers).toHaveLength(2)
+      expect(workers[1]?.sent).toEqual([authenticateOf(PENDING_CD)])
     })
 
     it('keeps checking after a failed lookup', async () => {
@@ -329,6 +361,7 @@ describe('createWorkerSupervisor', () => {
         kind: 'registration',
         registration: { ...REGISTRATION, seed: 'cd' },
       })
+      supervisor.onRegistrationSent()
       await poll(clock)
       expect(workers).toHaveLength(2)
       listed.key = REGISTERED_KEY
@@ -342,7 +375,7 @@ describe('createWorkerSupervisor', () => {
     })
 
     it('restarts once per seed, when the worker rejects it after Lighter listed its key', async () => {
-      const { clock, workers, listed } = rejected()
+      const { supervisor, clock, workers, listed } = rejected()
       listed.key = REGISTERED_KEY
       await poll(clock)
       expect(workers).toHaveLength(2)
@@ -352,6 +385,7 @@ describe('createWorkerSupervisor', () => {
         kind: 'registration',
         registration: { ...REGISTRATION, seed: 'cd' },
       })
+      supervisor.onRegistrationSent()
       await poll(clock)
 
       expect(workers).toHaveLength(2)
@@ -818,6 +852,20 @@ describe('createWorkerSupervisor', () => {
         authenticateOf(SIGNER),
         { kind: 'stop', id: 's1', reason: 'user' },
       ])
+    })
+
+    it('sends checkSigner to the worker only while its signer status is ready', () => {
+      const { supervisor, workers } = make(SIGNER)
+      supervisor.checkSigner()
+      expect(workers[0]?.sent).toEqual([authenticateOf(SIGNER)])
+
+      workers[0]?.handlers.onMessage({ kind: 'initialised' })
+      supervisor.checkSigner()
+      expect(workers[0]?.sent).toEqual([authenticateOf(SIGNER), { kind: 'checkSigner' }])
+
+      workers[0]?.handlers.onMessage({ kind: 'signerFailed', error: 'revoked' })
+      supervisor.checkSigner()
+      expect(workers[0]?.sent).toEqual([authenticateOf(SIGNER), { kind: 'checkSigner' }])
     })
   })
 })

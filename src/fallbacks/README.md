@@ -25,7 +25,8 @@ mainnet defaults in `defaults.ts`, so they are never `null`.
 | `assetMetas.json` | Asset definitions and decimals. |
 | `systemConfig.json` | Protocol-level configuration. |
 | `l1Info.json` | Layer-1 chain info and contract addresses. |
-| `feeTiers.json` | Fee tiers. Hand-maintained for Robinhood, whose `/feeTiers` is unavailable. |
+| `marketsVolatility.json` | Standard deviation and mean of each perps market's daily returns over the last 31 days, for the risk formulas. Only for `mainnet` and `robinhood-mainnet`. |
+| `feeTiers.json` | Fee tiers, including each tier's sub-account limit. Hand-maintained for Robinhood. |
 
 `index.ts` in each directory exports the snapshot as a `Fallbacks` object.
 

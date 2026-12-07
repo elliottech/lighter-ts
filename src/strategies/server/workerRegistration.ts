@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 
 import { type Signers, getECDSAPubKeyExpiredAt } from '../..'
+import type { Clock } from '../engine/types'
 import type { StrategiesServerRegistration } from '../wsProtocol'
 
 // The signer only checks an L1Sig's length, and the key's signature does not cover it.
@@ -96,4 +97,82 @@ export const signWorkerRegistration = async (
     nonce,
   })
   return { seed: registrationSeed, accountIndex, apiKeyIndex, nonce, ...tx }
+}
+
+export const REGISTRATION_RETRY_MS = 5_000
+export const REGISTRATION_RETRY_MAX_MS = 60_000
+/** How long before its changePubKey expires a registration is signed again. */
+export const REGISTRATION_REFRESH_MARGIN_MS = 60_000
+
+/**
+ * Signs registrations for the target, retrying a failed one, and signs the
+ * same seed again before each expires, so the frontend always has one it can send.
+ */
+export const createWorkerRegistrar = ({
+  clock,
+  signers,
+  fetchNonce,
+  post,
+  onError,
+}: {
+  clock: Clock
+  signers: RegistrationTxSigners
+  fetchNonce: (accountIndex: number, apiKeyIndex: number) => Promise<number>
+  post: (registration: SignedWorkerRegistration) => void
+  onError: (error: unknown) => void
+}) => {
+  let target: WorkerRegistrationTarget | null = null
+  let registering = false
+  let retryMs = REGISTRATION_RETRY_MS
+  let timer: number | null = null
+
+  const cancel = () => {
+    if (timer !== null) clock.clearTimeout(timer)
+    timer = null
+  }
+
+  const schedule = (ms: number) => {
+    cancel()
+    timer = clock.setTimeout(() => {
+      timer = null
+      register()
+    }, ms)
+  }
+
+  const register = () => {
+    const signing = target
+    if (!signing || registering) return
+    registering = true
+    signWorkerRegistration(signing, { signers, fetchNonce })
+      .then(
+        (registration) => {
+          retryMs = REGISTRATION_RETRY_MS
+          if (target === signing) target = { ...signing, seed: registration.seed }
+          post(registration)
+          schedule(
+            Math.max(0, registration.expiredAt - REGISTRATION_REFRESH_MARGIN_MS - clock.now()),
+          )
+        },
+        (error: unknown) => {
+          onError(error)
+          schedule(retryMs)
+          retryMs = Math.min(retryMs * 2, REGISTRATION_RETRY_MAX_MS)
+        },
+      )
+      .finally(() => {
+        registering = false
+      })
+  }
+
+  return {
+    setTarget: (next: WorkerRegistrationTarget) => {
+      target = next
+    },
+    /** The signer was adopted: a later rejection registers a new seed. */
+    reset: () => {
+      cancel()
+      if (target) target = { ...target, seed: null }
+    },
+    register,
+  }
 }

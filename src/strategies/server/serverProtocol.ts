@@ -9,7 +9,7 @@ export type ServerWorkerAuthMessage = WorkerAuthMessage & { registration: Worker
  * Newline-delimited JSON between the server process and the worker process it
  * spawns. The server sends `authenticate` first, then the clients' commands.
  */
-export type ServerToWorker = ServerWorkerAuthMessage | MainToWorker
+export type ServerToWorker = ServerWorkerAuthMessage | MainToWorker | { kind: 'checkSigner' }
 
 /** The worker's messages, plus the store records that changed since its last one. */
 export type WorkerToServer =

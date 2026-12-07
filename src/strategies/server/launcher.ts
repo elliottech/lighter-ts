@@ -213,7 +213,7 @@ const runCommand = async () => {
     // Without a .env here, installService reinstalls with the one in home.
     if (!existsSync('.env') && existsSync(homeEnv)) process.loadEnvFile(homeEnv)
     const tls = await readTlsSettings()
-    const allowedAccountIndex = readAllowedAccountIndex(tls !== null)
+    const allowedAccountIndex = readAllowedAccountIndex()
     readWsPort(tls?.httpPort ?? null)
     mkdirSync(home, { recursive: true, mode: 0o700 })
     log(`installing strategies server ${readCurrentVersion(home) ?? installOwnVersion()}`)

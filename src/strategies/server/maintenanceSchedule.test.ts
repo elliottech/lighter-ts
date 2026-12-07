@@ -19,8 +19,8 @@ describe('parseMaintenanceSchedule', () => {
     const settings = {
       rh_maintenance_timer: '2026-11-06T10:00:00Z',
       rh_maintenance_scheduled_body: 'Down',
-      test_maintenance_timer: '2026-11-07T10:00:00Z',
-      test_maintenance_scheduled_body: '',
+      testnet_maintenance_timer: '2026-11-07T10:00:00Z',
+      testnet_maintenance_scheduled_body: '',
     }
     expect(parseMaintenanceSchedule(settings, 'robinhood-mainnet')).toEqual({
       startsAt: Date.parse('2026-11-06T10:00:00Z'),

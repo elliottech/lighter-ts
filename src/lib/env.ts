@@ -57,8 +57,6 @@ export const isGeoBlockEnabled = () => isMainnetEnv()
 
 export const isTokenListFallbackMerged = () => !isMainnetEnv()
 
-export const isStagingAnnouncements = () => isStagingEnv()
-
 export const getRelayDepository = () =>
   isRobinhoodEnv()
     ? ({ chainId: 'robinhood-lighter', accountIndex: 33627 } as const)
@@ -73,16 +71,23 @@ export const instanceKeyPrefixOf = (env: Env) => {
 }
 
 /**
- * Locize keys of the maintenance timer and the maintenance page body. Instances share one timer
- * across their mainnet and testnet; every non-mainnet env shows the page on `test_maintenance_scheduled_body`.
+ * Prefix of the locize keys an env reads its announcements, banners and maintenance from: an instance
+ * mainnet reads its instance keys, every testnet its own `testnet_` keys and the rest `test_`.
+ */
+export const envKeyPrefixOf = (env: Env) => {
+  const instancePrefix = instanceKeyPrefixOf(env)
+  if (isMainnetEnvValue(env)) return instancePrefix
+  if (instancePrefix || env === 'testnet') return `${instancePrefix}testnet_`
+  return 'test_'
+}
+
+export const getEnvKeyPrefix = () => envKeyPrefixOf(currentEnv.env)
+
+/**
+ * Locize keys of the maintenance timer and the maintenance page body.
  * Takes the env explicitly for the strategies server, which reads them before initCommonPackage.
  */
 export const getMaintenanceKeysOf = (env: Env): { timer: string; body: string } => {
-  const instancePrefix = instanceKeyPrefixOf(env)
-  const isMainnet = isMainnetEnvValue(env)
-  const lighterTimer = isMainnet ? 'maintenance_timer' : 'test_maintenance_timer'
-  return {
-    timer: instancePrefix ? `${instancePrefix}maintenance_timer` : lighterTimer,
-    body: `${isMainnet ? instancePrefix : 'test_'}maintenance_scheduled_body`,
-  }
+  const prefix = envKeyPrefixOf(env)
+  return { timer: `${prefix}maintenance_timer`, body: `${prefix}maintenance_scheduled_body` }
 }

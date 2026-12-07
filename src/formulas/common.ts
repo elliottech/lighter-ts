@@ -10,7 +10,7 @@ import {
   OrderDirections,
 } from '../constants/shared'
 import { errorReporting } from '../lib/errorReporting'
-import { LLP_ASSET_ID, USDC_ASSET_ID } from '../store/orderbook/selectors'
+import { USDC_ASSET_ID } from '../store/orderbook/selectors'
 import type { selectPerpsOrderBookMetas } from '../store/orderbook/metadataSelectors'
 import type {
   selectPositionsClosePrices,
@@ -393,16 +393,12 @@ export const computeSpotEquity = (
     return null
   }
 
-  return Object.values(assetBalances).reduce((acc, { asset_id, balance, margin_balance }) => {
-    if (asset_id === LLP_ASSET_ID) {
-      return acc
-    }
-
-    return (
+  return Object.values(assetBalances).reduce(
+    (acc, { asset_id, balance, margin_balance }) =>
       acc +
-      (balance + (asset_id === USDC_ASSET_ID ? 0 : margin_balance)) * (indexPrices[asset_id] ?? 0)
-    )
-  }, 0)
+      (balance + (asset_id === USDC_ASSET_ID ? 0 : margin_balance)) * (indexPrices[asset_id] ?? 0),
+    0,
+  )
 }
 
 // The balances computeSpotEquity prices; spot equity is unknown until each has an index price
@@ -412,7 +408,6 @@ export const hasSpotIndexPrices = (
 ) =>
   assetBalances.every(
     ({ asset_id, balance, margin_balance }) =>
-      asset_id === LLP_ASSET_ID ||
       balance + (asset_id === USDC_ASSET_ID ? 0 : margin_balance) === 0 ||
       indexPrices[asset_id] !== undefined,
   )

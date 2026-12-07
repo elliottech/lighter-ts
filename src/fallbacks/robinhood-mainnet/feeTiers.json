@@ -6,7 +6,11 @@
       "maker_fee_ticks": 0,
       "taker_fee_ticks": 0,
       "required_lit_stakes": 0,
-      "required_volume": 0
+      "required_volume": 0,
+      "twap_fee_ticks": 100,
+      "taker_latency_ms": 300,
+      "send_tx_rate_limit": 40,
+      "max_sub_accounts": 4
     },
     {
       "name": "plus",
@@ -14,7 +18,11 @@
       "maker_fee_ticks": 150,
       "taker_fee_ticks": 150,
       "required_lit_stakes": 0,
-      "required_volume": 0
+      "required_volume": 0,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 300,
+      "send_tx_rate_limit": 8000,
+      "max_sub_accounts": 16
     },
     {
       "name": "premium",
@@ -22,7 +30,11 @@
       "maker_fee_ticks": 120,
       "taker_fee_ticks": 350,
       "required_lit_stakes": 0,
-      "required_volume": 0
+      "required_volume": 0,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 4000,
+      "max_sub_accounts": 64
     },
     {
       "name": "premium_1",
@@ -30,7 +42,11 @@
       "maker_fee_ticks": 117,
       "taker_fee_ticks": 341,
       "required_lit_stakes": 0,
-      "required_volume": 1000000
+      "required_volume": 1000000,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 5000,
+      "max_sub_accounts": 64
     },
     {
       "name": "premium_2",
@@ -38,7 +54,11 @@
       "maker_fee_ticks": 114,
       "taker_fee_ticks": 333,
       "required_lit_stakes": 0,
-      "required_volume": 10000000
+      "required_volume": 10000000,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 6000,
+      "max_sub_accounts": 64
     },
     {
       "name": "premium_3",
@@ -46,7 +66,11 @@
       "maker_fee_ticks": 108,
       "taker_fee_ticks": 315,
       "required_lit_stakes": 0,
-      "required_volume": 20000000
+      "required_volume": 20000000,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 7000,
+      "max_sub_accounts": 64
     },
     {
       "name": "premium_4",
@@ -54,7 +78,11 @@
       "maker_fee_ticks": 102,
       "taker_fee_ticks": 298,
       "required_lit_stakes": 0,
-      "required_volume": 50000000
+      "required_volume": 50000000,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 8000,
+      "max_sub_accounts": 64
     },
     {
       "name": "premium_5",
@@ -62,7 +90,11 @@
       "maker_fee_ticks": 96,
       "taker_fee_ticks": 280,
       "required_lit_stakes": 0,
-      "required_volume": 200000000
+      "required_volume": 200000000,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 12000,
+      "max_sub_accounts": 64
     },
     {
       "name": "premium_6",
@@ -70,7 +102,11 @@
       "maker_fee_ticks": 84,
       "taker_fee_ticks": 245,
       "required_lit_stakes": 0,
-      "required_volume": 500000000
+      "required_volume": 500000000,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 24000,
+      "max_sub_accounts": 64
     }
   ],
   "bo_tiers": [],

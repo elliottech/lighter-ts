@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import mainnetFallbacks from '../fallbacks/mainnet'
 import robinhoodFallbacks from '../fallbacks/robinhood-mainnet'
 import { useLighterStore } from '../store/useLighterStore'
 import { applyFallbacks } from './applyFallbacks'
@@ -38,5 +39,14 @@ describe('applyFallbacks', () => {
     expect(next.tokens).toBe(tokens)
     expect(next).not.toHaveProperty('perpsOrderBookMetas')
     expect(next).not.toHaveProperty('assetMetas')
+  })
+
+  it('seeds metas with multiplier 1 when market multipliers are disabled', () => {
+    const preferences = { ...initialState.preferences, disableMarketMultipliers: true }
+    const next = applyFallbacks({ ...initialState, preferences }, mainnetFallbacks)
+
+    expect(next.multiplierMarketIds).toEqual(expect.arrayContaining([2057, 2058]))
+    expect(next.spotOrderBookMetas?.[2057]?.multiplier).toBe('1')
+    expect(next.assetMetas?.[12]?.multiplier).toBe('1')
   })
 })

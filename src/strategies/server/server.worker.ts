@@ -16,23 +16,23 @@ import {
   initCommonPackage,
 } from '../..'
 import { type WasmError, createWasmSigners, getOrCreateAuthToken } from '../../transactions'
-import type { MainToWorker } from '../worker/protocol'
 import { StrategyWorker } from '../worker/StrategyWorker'
 import { captureWorkerException, configureWorkerExceptions } from '../worker/captureWorkerException'
 import {
   getWorkerAccountIndex,
   getWorkerApiKeyIndex,
+  isApikeysRejection,
   isSignerKeyRejection,
   isWorkerRegistered,
 } from '../worker/workerAuth'
 import { readMaxStrategyNotional, readStrategyWorkerConfig } from './serverConfig'
 import { parseWorkerInput } from './serverInput'
-import type { ServerWorkerAuthMessage, WorkerToServer } from './serverProtocol'
+import type { ServerToWorker, WorkerToServer } from './serverProtocol'
 import { useStrategyStore } from '../store/strategyStore'
 import { flushStrategyStoreWrites } from '../store/strategyStorage'
 import { drainOrderClients } from '../worker/makeOrderClient'
 import { getServerWasm, initServerWasm, waitForServerWasm } from './serverWasm'
-import { type WorkerRegistrationTarget, signWorkerRegistration } from './workerRegistration'
+import { createWorkerRegistrar } from './workerRegistration'
 
 if (typeof WebSocket === 'undefined') {
   throw new Error(`The strategies server needs Node 22.13 or newer, running ${process.version}`)
@@ -114,12 +114,13 @@ let onRequestRejected = (): void => {}
 
 const errorMiddleware: Middleware = {
   post: async ({ response, url }) => {
-    if (!response.ok) {
-      captureWorkerException(new Error(`Request failed with status ${response.status}`), {
-        tags: { feature: 'strategies-server-api', endpoint: new URL(url).pathname },
-      })
-      if (await isSignerKeyRejection(response)) onRequestRejected()
-    }
+    if (response.ok) return
+    const endpoint = new URL(url).pathname
+    if (endpoint === '/api/v1/apikeys' && (await isApikeysRejection(response))) return
+    captureWorkerException(new Error(`Request failed with status ${response.status}`), {
+      tags: { feature: 'strategies-server-api', endpoint },
+    })
+    if (await isSignerKeyRejection(response)) onRequestRejected()
   },
   onError: ({ error, url }) => {
     captureWorkerException(error, {
@@ -176,49 +177,24 @@ useStrategyStore.subscribe(
   },
 )
 
-const REGISTRATION_RETRY_MS = 5_000
-const REGISTRATION_RETRY_MAX_MS = 60_000
-
-let registrationTarget: WorkerRegistrationTarget | null = null
-let registering = false
-let registrationRetryMs = REGISTRATION_RETRY_MS
-
 // Signs a new key for the frontend to register, as the rejected signer is not retried.
-const registerNewKey = () => {
-  const target = registrationTarget
-  if (!target || registering) return
-  registering = true
-  signWorkerRegistration(target, {
-    signers: serverSigners,
-    fetchNonce: (accountIndex, apiKeyIndex) =>
-      apis.transactionApi
-        .nextNonce({ account_index: accountIndex, api_key_index: apiKeyIndex })
-        .then(({ nonce }) => nonce),
-  })
-    .then(
-      (registration) => {
-        registrationRetryMs = REGISTRATION_RETRY_MS
-        post({ kind: 'registration', registration })
-      },
-      (error: unknown) => {
-        captureWorkerException(error, { tags: { feature: 'strategies-server-registration' } })
-        clock.setTimeout(registerNewKey, registrationRetryMs)
-        registrationRetryMs = Math.min(registrationRetryMs * 2, REGISTRATION_RETRY_MAX_MS)
-      },
-    )
-    .finally(() => {
-      registering = false
-    })
-}
+const registrar = createWorkerRegistrar({
+  clock,
+  signers: serverSigners,
+  fetchNonce: (accountIndex, apiKeyIndex) =>
+    apis.transactionApi
+      .nextNonce({ account_index: accountIndex, api_key_index: apiKeyIndex })
+      .then(({ nonce }) => nonce),
+  post: (registration) => post({ kind: 'registration', registration }),
+  onError: (error) =>
+    captureWorkerException(error, { tags: { feature: 'strategies-server-registration' } }),
+})
 
 const signersReady = initServerWasm(clock)
 const worker = new StrategyWorker({
   clock,
   post: (message) => {
-    // The pending seed is adopted on init; a later rejection registers a new one.
-    if (message.kind === 'initialised' && registrationTarget) {
-      registrationTarget = { ...registrationTarget, seed: null }
-    }
+    if (message.kind === 'initialised') registrar.reset()
     post(message)
   },
   strategyWorkerConfig,
@@ -226,9 +202,10 @@ const worker = new StrategyWorker({
   maxStrategyNotional,
   refusePoolAccounts: true,
   limitRunningStrategies: true,
+  checkKeyRestrictions: true,
   onSignerRejected: (error) => {
     post({ kind: 'signerFailed', error })
-    void signersReady.then(registerNewKey)
+    void signersReady.then(registrar.register)
   },
 })
 // A key revoked mid-run fails sendTx and the reads authenticated with its token.
@@ -240,11 +217,14 @@ worker
     captureWorkerException(error, { tags: { feature: 'strategies-server-resume' } }),
   )
 
-const dispatch = (msg: MainToWorker | ServerWorkerAuthMessage): void => {
+const dispatch = (msg: ServerToWorker): void => {
   switch (msg.kind) {
     case 'authenticate':
-      registrationTarget = msg.registration
+      registrar.setTarget(msg.registration)
       worker.authenticate(msg)
+      break
+    case 'checkSigner':
+      worker.checkSignerKey()
       break
     case 'start':
       worker.start(msg).catch((error: unknown) =>
@@ -269,7 +249,7 @@ const dispatch = (msg: MainToWorker | ServerWorkerAuthMessage): void => {
 createInterface({ input: process.stdin })
   .on('line', (line) => {
     if (!line.trim()) return
-    let msg: MainToWorker | ServerWorkerAuthMessage
+    let msg: ServerToWorker
     try {
       msg = parseWorkerInput(line)
     } catch (error) {

@@ -68,6 +68,7 @@ describe.skipIf(!hasSqlite)('the server', () => {
         STRATEGIES_STORE_DIR: storeDir,
         STRATEGIES_WS_PORT: String(await freePort()),
         LIGHTER_CHAIN_ID: '300',
+        STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX: '12345',
       },
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     })
@@ -117,8 +118,6 @@ describe('the launcher', () => {
     )
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain(
-      'STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX is required with STRATEGIES_TLS_IP',
-    )
+    expect(result.stderr).toContain('STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX is required')
   })
 })

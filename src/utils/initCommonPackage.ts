@@ -89,6 +89,10 @@ export const initCommonPackage = ({
     fallbackData.current = envFallbacks
     fallbackData.ready = Promise.resolve()
     useLighterStore.setState((state) => applyFallbacks(state, envFallbacks))
+    useLighterStore.subscribe(
+      (state) => state.preferences.disableMarketMultipliers,
+      () => useLighterStore.setState((state) => applyFallbacks(state, envFallbacks)),
+    )
   } else {
     const { tokens } = fallbackData
     if (tokens) {

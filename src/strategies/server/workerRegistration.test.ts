@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 import {
+  REGISTRATION_REFRESH_MARGIN_MS,
+  REGISTRATION_RETRY_MS,
   type RegistrationTxRequest,
+  type SignedWorkerRegistration,
+  createWorkerRegistrar,
   signRegistrationTx,
   signWorkerRegistration,
 } from './workerRegistration'
@@ -93,5 +97,96 @@ describe('signWorkerRegistration', () => {
 
     expect(generateSeed).not.toHaveBeenCalled()
     expect(signed.seed).toBe('ab'.repeat(32))
+  })
+})
+
+describe('createWorkerRegistrar', () => {
+  const target = { accountIndex: 7, apiKeyIndex: 4, chainId: 300, seed: null }
+  const TEN_MINUTES = 10 * 60_000
+
+  const setup = () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 })
+    let nonce = 3
+    const fake = {
+      createClient: vi.fn((_: { seed: string }) =>
+        Promise.resolve({ pk: 'cd'.repeat(40), prv: 'unused', body: 'unused' }),
+      ),
+      signChangePubKey: vi.fn(() =>
+        Promise.resolve({
+          txInfo: JSON.stringify({ L1Sig: '', ExpiredAt: Date.now() + TEN_MINUTES }),
+          txHash: 'unused',
+        }),
+      ),
+    }
+    const fetchNonce = vi.fn(() => Promise.resolve(nonce++))
+    const post = vi.fn()
+    const onError = vi.fn()
+    const registrar = createWorkerRegistrar({
+      clock: {
+        now: () => Date.now(),
+        setTimeout: (fn, ms) => setTimeout(fn, ms) as unknown as number,
+        clearTimeout: (handle) => clearTimeout(handle),
+      },
+      signers: fake,
+      fetchNonce,
+      post,
+      onError,
+    })
+    registrar.setTarget(target)
+    return { registrar, fake, fetchNonce, post, onError }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('signs the same seed again before the registration expires', async () => {
+    const { registrar, post } = setup()
+
+    registrar.register()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(post).toHaveBeenCalledTimes(1)
+    const first = post.mock.calls[0]?.[0] as SignedWorkerRegistration
+
+    await vi.advanceTimersByTimeAsync(TEN_MINUTES - REGISTRATION_REFRESH_MARGIN_MS - 1)
+    expect(post).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(post).toHaveBeenCalledTimes(2)
+    const second = post.mock.calls[1]?.[0] as SignedWorkerRegistration
+    expect(second.seed).toBe(first.seed)
+    expect(second.nonce).toBe(4)
+    expect(second.expiredAt).toBeGreaterThan(first.expiredAt)
+  })
+
+  it('retries a failed signing with a growing delay', async () => {
+    const { registrar, fetchNonce, post, onError } = setup()
+    fetchNonce.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'))
+
+    registrar.register()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onError).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(REGISTRATION_RETRY_MS)
+    expect(onError).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(REGISTRATION_RETRY_MS)
+    expect(post).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(REGISTRATION_RETRY_MS)
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops signing and forgets the seed once the signer is adopted', async () => {
+    const { registrar, post } = setup()
+
+    registrar.register()
+    await vi.advanceTimersByTimeAsync(0)
+    const first = post.mock.calls[0]?.[0] as SignedWorkerRegistration
+    registrar.reset()
+    await vi.advanceTimersByTimeAsync(TEN_MINUTES)
+    expect(post).toHaveBeenCalledTimes(1)
+
+    registrar.register()
+    await vi.advanceTimersByTimeAsync(0)
+    const second = post.mock.calls[1]?.[0] as SignedWorkerRegistration
+    expect(second.seed).not.toBe(first.seed)
   })
 })

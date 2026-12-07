@@ -16,7 +16,7 @@ export const STRATEGIES_WS_PAUSED_ERROR =
 export const DEFAULT_STRATEGIES_API_KEY_INDEX = API_KEY_INDEXES.STRATEGIES_SERVER
 /** A pending seed younger than this is signed for again instead of replaced. */
 export const PENDING_SEED_REUSE_MS = 5 * 60_000
-/** How often, and for how long after it is signed, Lighter is checked for a registered key. */
+/** How often, and for how long after a client was last sent the registration, Lighter is checked for its key. */
 export const REGISTRATION_POLL_MS = 5_000
 export const REGISTRATION_POLL_MAX_MS = 10 * 60_000
 export const STRATEGIES_WS_CLOSING_ERROR = 'The strategies server is shutting down'
@@ -89,6 +89,10 @@ export interface WorkerSupervisor {
   subscribeRegistration: (
     listener: (registration: StrategiesServerRegistration) => void,
   ) => () => void
+  /** A client was sent the registration: Lighter is checked for its key for the next 10 minutes. */
+  onRegistrationSent: () => void
+  /** Re-checks the worker's own API key registration and IP restrictions when ready. */
+  checkSigner: () => void
   /** Starts a worker with no signer for the account, which registers a key for it. */
   register: (accountIndex: number) => void
   subscribeSignerStatus: (listener: (status: StrategiesServerSignerStatus) => void) => () => void
@@ -236,12 +240,15 @@ export const createWorkerSupervisor = ({
   const toKeyHex = (key: string) => key.replace(/^0x/i, '').toLowerCase()
 
   // The frontend may register the key and never send the start that respawns the worker.
-  const pollRegistration = (shown: StrategiesServerRegistration) => {
+  const pollRegistration = () => {
+    if (!registration) return
     stopRegistrationPoll()
     const poll = registrationPoll
     const until = clock.now() + REGISTRATION_POLL_MAX_MS
     const check = async () => {
       registrationPollTimer = null
+      const shown = registration
+      if (!shown) return
       const key = await getPublicKey(shown.accountIndex, shown.apiKeyIndex).catch(() => undefined)
       if (poll !== registrationPoll) return
       if (key && toKeyHex(key.publicKey) === toKeyHex(shown.publicKey)) {
@@ -264,7 +271,6 @@ export const createWorkerSupervisor = ({
       stopRegistrationPoll()
       return
     }
-    pollRegistration(next)
     for (const listener of registrationListeners) listener(next)
   }
 
@@ -393,6 +399,10 @@ export const createWorkerSupervisor = ({
     subscribeRegistration: (listener) => {
       registrationListeners.add(listener)
       return () => registrationListeners.delete(listener)
+    },
+    onRegistrationSent: pollRegistration,
+    checkSigner: () => {
+      if (worker && status === 'ready') worker.send({ kind: 'checkSigner' })
     },
     register: (accountIndex) => {
       if (closed || getAccountIndex() !== null) return

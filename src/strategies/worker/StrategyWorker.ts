@@ -153,6 +153,7 @@ export class StrategyWorker {
   private strategyStoreHydrated = false
   private receiveAuth: (auth: WorkerAuthMessage) => void = () => {}
   private readonly onSignerRejected: ((error: string) => void) | undefined
+  private readonly checkKeyRestrictions: boolean
   private readonly maxStrategyNotional: number | undefined
   private readonly refusePoolAccounts: boolean
   private readonly limitRunningStrategies: boolean
@@ -176,6 +177,7 @@ export class StrategyWorker {
     strategyWorkerConfig,
     signersReady,
     onSignerRejected,
+    checkKeyRestrictions = false,
     maxStrategyNotional,
     refusePoolAccounts = false,
     limitRunningStrategies = false,
@@ -191,6 +193,8 @@ export class StrategyWorker {
      * replaced since init, after every strategy was aborted.
      */
     onSignerRejected?: (error: string) => void
+    /** Set to authenticate the signer key check so the backend enforces expiry and IP restrictions. */
+    checkKeyRestrictions?: boolean
     /** New strategies estimated to trade more quote than this are aborted. */
     maxStrategyNotional?: number
     /** Set to abort new strategies of a pool account, whether `authenticate` or the backend says it is one. */
@@ -202,6 +206,7 @@ export class StrategyWorker {
     this.post = post
     this.strategyWorkerConfig = strategyWorkerConfig
     this.onSignerRejected = onSignerRejected
+    this.checkKeyRestrictions = checkKeyRestrictions
     this.maxStrategyNotional = maxStrategyNotional
     this.refusePoolAccounts = refusePoolAccounts
     this.limitRunningStrategies = limitRunningStrategies
@@ -214,6 +219,7 @@ export class StrategyWorker {
       .then(async (auth) => {
         const accountIndex = await authenticateWorker(auth.signer, {
           verifyKey: onSignerRejected !== undefined,
+          checkRestrictions: checkKeyRestrictions,
         })
         this.isPoolAccount =
           auth.isPoolAccount || (refusePoolAccounts && (await fetchIsPoolAccount(accountIndex)))
@@ -271,7 +277,7 @@ export class StrategyWorker {
     const onSignerRejected = this.onSignerRejected
     if (!onSignerRejected || this.signerError !== null || this.signerCheckPending) return
     this.signerCheckPending = true
-    findWorkerSignerKeyError()
+    findWorkerSignerKeyError(this.checkKeyRestrictions)
       .then(
         (error) => {
           if (error === null) return

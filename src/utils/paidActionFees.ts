@@ -1,5 +1,6 @@
 import type { ApprovedIntegrator, SystemConfig } from 'zklighter-perps'
 
+import type { FeePercentages } from '../store/selectors/fees'
 import type { IntegratorFees } from '../types/order'
 import type { UserTier } from '../types/user-tiers'
 import { getFeePercentage } from './fees'
@@ -53,6 +54,12 @@ export const getPaidActionIntegratorFees = (
         makerFee: Math.min(PAID_ACTION_FEE_TICKS, config.max_integrator_perps_maker_fee),
       }
     : undefined
+
+// What a paid action's fee row states: never below the paid-action rate
+export const getPaidActionFeeRates = (marketFees: FeePercentages): FeePercentages => ({
+  takerFee: Math.max(marketFees.takerFee, PAID_ACTION_FEE_RATE),
+  makerFee: Math.max(marketFees.makerFee, PAID_ACTION_FEE_RATE),
+})
 
 /**
  * Approvals are treated as spent a buffer early, wherever the expiry came from,

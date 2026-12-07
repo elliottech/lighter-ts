@@ -29,6 +29,8 @@ export interface OrderBookSlice {
   perpsOrderBookMetas: Record<string, PerpsOrderBookDetail>
   spotOrderBookMetas: Record<string, SpotOrderBookDetail>
   orderBookMetasLoaded: boolean
+  // Markets whose API multiplier is not 1, kept while disableMarketMultipliers sets the metas to 1.
+  multiplierMarketIds: number[]
   assetMetasLoaded: boolean
   assetMetas: Record<string, AssetMeta>
   perpsMarketsStats: Record<string, WsPerpsMarketStats>
@@ -58,6 +60,7 @@ export const createOrderBookSlice: StateCreator<OrderBookSlice, [], [], OrderBoo
   perpsOrderBookMetas: {},
   spotOrderBookMetas: {},
   orderBookMetasLoaded: false,
+  multiplierMarketIds: [],
   assetMetasLoaded: false,
   assetMetas: {},
   perpsMarketsStats: {},

@@ -1,7 +1,6 @@
 import { defaultLighterFeeTiers, defaultRobinhoodFeeTiers } from '../fallbacks/defaults'
 import { isRobinhoodFeeTiers } from '../lib/env'
 import { formatPercentage } from './formatting'
-import { getMaxSubAccountCount } from './getMaxSubAccountCount'
 import type { BackendFeeTier, BackendFeeTiers, ExtendedUserTier } from '../types/user-tiers'
 
 export type FeeRateType = 'maker' | 'taker'
@@ -37,40 +36,41 @@ export const getFeePercentage = (fee: number) => fee / FEE_TICK
 
 type TierLimits = Pick<
   FeeTierConfig<SupportedTier>,
-  'rateLimit' | 'twap' | 'takerLatency' | 'latencyImprovement'
+  'maxSubAccounts' | 'rateLimit' | 'twap' | 'takerLatency' | 'latencyImprovement'
 >
 
 const limits = (
+  maxSubAccounts: number,
   rateLimit: number,
   takerLatency: string,
   latencyImprovement = '-',
   twap = 0,
-): TierLimits => ({ rateLimit, twap, takerLatency, latencyImprovement })
+): TierLimits => ({ maxSubAccounts, rateLimit, twap, takerLatency, latencyImprovement })
 
 const LIGHTER_TIER_LIMITS: Record<SupportedTier, TierLimits> = {
-  standard: limits(40, '300ms', '-', 0.0001),
-  plus: limits(4000, '300ms'),
-  premium: limits(4000, '140ms'),
-  premium_1: limits(5000, '140ms'),
-  premium_2: limits(6000, '140ms'),
-  premium_3: limits(7000, '140ms'),
-  premium_4: limits(8000, '140ms'),
-  premium_5: limits(12000, '140ms'),
-  premium_6: limits(24000, '140ms'),
-  premium_7: limits(72000, '140ms'),
+  standard: limits(4, 40, '300ms', '-', 0.0001),
+  plus: limits(16, 4000, '300ms'),
+  premium: limits(64, 4000, '140ms'),
+  premium_1: limits(64, 5000, '140ms'),
+  premium_2: limits(64, 6000, '140ms'),
+  premium_3: limits(64, 7000, '140ms'),
+  premium_4: limits(64, 8000, '140ms'),
+  premium_5: limits(64, 12000, '140ms'),
+  premium_6: limits(64, 24000, '140ms'),
+  premium_7: limits(64, 72000, '140ms'),
 }
 
 const ROBINHOOD_TIER_LIMITS: Record<SupportedTier, TierLimits> = {
-  standard: limits(40, '300ms', '-', 0.0001),
-  plus: limits(8000, '300ms'),
-  premium: limits(4000, '200ms'),
-  premium_1: limits(5000, '195ms', '2.5%'),
-  premium_2: limits(6000, '190ms', '5%'),
-  premium_3: limits(7000, '180ms', '10%'),
-  premium_4: limits(8000, '170ms', '15%'),
-  premium_5: limits(12000, '160ms', '20%'),
-  premium_6: limits(24000, '150ms', '25%'),
-  premium_7: limits(48000, '150ms', '25%'),
+  standard: limits(4, 40, '300ms', '-', 0.0001),
+  plus: limits(16, 8000, '300ms'),
+  premium: limits(64, 4000, '140ms'),
+  premium_1: limits(64, 5000, '140ms'),
+  premium_2: limits(64, 6000, '140ms'),
+  premium_3: limits(64, 7000, '140ms'),
+  premium_4: limits(64, 8000, '140ms'),
+  premium_5: limits(64, 12000, '140ms'),
+  premium_6: limits(64, 24000, '140ms'),
+  premium_7: limits(64, 48000, '140ms'),
 }
 
 const isSupportedTier = (name: string): name is SupportedTier => name in LIGHTER_TIER_LIMITS
@@ -100,6 +100,7 @@ const toTierLimits = (
   fallback: TierLimits,
   base?: BackendFeeTier,
 ): TierLimits => ({
+  maxSubAccounts: tier.max_sub_accounts || fallback.maxSubAccounts,
   rateLimit: tier.send_tx_rate_limit || fallback.rateLimit,
   twap: tier.twap_fee_ticks === undefined ? fallback.twap : getFeePercentage(tier.twap_fee_ticks),
   takerLatency:
@@ -119,7 +120,6 @@ const toFeeTierConfig = <Tier extends SupportedTier>(
   maker: getFeePercentage(tier.maker_fee_ticks),
   taker: getFeePercentage(tier.taker_fee_ticks),
   ...toTierLimits(tier, tierLimits[tier.name], base),
-  maxSubAccounts: tier.max_sub_accounts || getMaxSubAccountCount(tier.name),
 })
 
 const getDefaultFeeTiers = (): BackendFeeTiers =>
@@ -175,14 +175,20 @@ const toPlanFees = ({ maker, taker, twap }: FeeTierConfig<SupportedTier>): PlanF
   twap,
 })
 
-// A tier the backend does not list (Robinhood has no premium_7) pays the top premium rate
-export const getPlanFees = (configs: FeeTierConfigs, tier: ExtendedUserTier): PlanFees => {
-  if (!tier || tier === 'standard') return toPlanFees(configs.standard)
-  if (tier === 'plus') return toPlanFees(configs.plus)
-  const premium =
+// A tier the backend does not list (Robinhood has no premium_7) gets the top premium tier
+export const getTierConfig = (
+  configs: FeeTierConfigs,
+  tier: ExtendedUserTier,
+): FeeTierConfig<SupportedTier> => {
+  if (!tier || tier === 'standard') return configs.standard
+  if (tier === 'plus') return configs.plus
+  return (
     configs.premium.find(({ key }) => key === tier) ?? configs.premium[configs.premium.length - 1]!
-  return toPlanFees(premium)
+  )
 }
+
+export const getPlanFees = (configs: FeeTierConfigs, tier: ExtendedUserTier): PlanFees =>
+  toPlanFees(getTierConfig(configs, tier))
 
 // Get fee percentages from AccountLimits if available, otherwise fall back to tier-based calculation
 export const getFeePercentageFromTier = (

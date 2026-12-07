@@ -9,11 +9,13 @@ import {
   authenticateWorker,
   findWorkerSignerKeyError,
   getWorkerApiKeyIndex,
+  isApikeysRejection,
   isSignerKeyRejection,
   isWorkerRegistered,
 } from './workerAuth'
 
 const createClient = vi.hoisted(() => vi.fn())
+const createAuthToken = vi.hoisted(() => vi.fn())
 const apikeys = vi.hoisted(() => vi.fn())
 const captureWorkerException = vi.hoisted(() => vi.fn())
 
@@ -24,6 +26,7 @@ vi.mock('../..', async (original) => ({
   createClient,
   getECDSAPubKeyExpiredAt: () => 1_800_000_600_000,
   apis: { accountApi: { apikeys } },
+  transactionConfig: { signers: { createAuthToken } },
 }))
 
 const signer: WorkerSigner = {
@@ -36,6 +39,9 @@ const signer: WorkerSigner = {
 describe('authenticateWorker', () => {
   beforeEach(() => {
     createClient.mockReset().mockResolvedValue({ pk: 'ABCD' })
+    createAuthToken
+      .mockReset()
+      .mockResolvedValue({ token: 'auth-token-1', deadline: 1_900_000_000 })
     apikeys.mockReset()
   })
 
@@ -137,15 +143,70 @@ describe('authenticateWorker', () => {
     await authenticateWorker(signer)
     expect(apikeys).not.toHaveBeenCalled()
   })
+
+  it('uses an authenticated apikeys request when checkRestrictions is set', async () => {
+    apikeys.mockResolvedValue({
+      api_keys: [
+        { api_key_index: 3, public_key: '0xabcd', restrictions: { allowed_ips: ['5.6.7.8'] } },
+      ],
+    })
+    await expect(
+      authenticateWorker(signer, { verifyKey: true, checkRestrictions: true }),
+    ).resolves.toBe(42)
+    expect(createAuthToken).toHaveBeenCalledWith({ accountIndex: 42, apiKeyIndex: 3 })
+    expect(apikeys).toHaveBeenCalledWith(
+      { account_index: 42, api_key_index: 3 },
+      { headers: { Authorization: 'auth-token-1', PreferAuthServer: 'true' } },
+    )
+    await expect(findWorkerSignerKeyError(true)).resolves.toBeNull()
+  })
+
+  it('rejects on 401 and 400 signer-rejection codes from authenticated apikeys', async () => {
+    const rejectWith = (status: number, code: number) =>
+      apikeys.mockRejectedValue(
+        Object.assign(new Error('rejected'), {
+          name: 'ResponseError',
+          response: new Response(JSON.stringify({ code }), { status }),
+        }),
+      )
+
+    rejectWith(401, 20013)
+    await expect(
+      authenticateWorker(signer, { verifyKey: true, checkRestrictions: true }),
+    ).rejects.toThrow(
+      new SignerRejectedError('API key is no longer registered, authenticate again'),
+    )
+
+    rejectWith(400, 21108)
+    await expect(
+      authenticateWorker(signer, { verifyKey: true, checkRestrictions: true }),
+    ).rejects.toThrow(
+      new SignerRejectedError('API key is no longer registered, authenticate again'),
+    )
+
+    rejectWith(400, 71001)
+    await expect(
+      authenticateWorker(signer, { verifyKey: true, checkRestrictions: true }),
+    ).rejects.toThrow(new SignerRejectedError('API key has expired, authenticate again'))
+
+    rejectWith(400, 71006)
+    await expect(
+      authenticateWorker(signer, { verifyKey: true, checkRestrictions: true }),
+    ).rejects.toThrow(
+      new SignerRejectedError('API key is restricted to other IPs, authenticate again'),
+    )
+  })
 })
 
 describe('isSignerKeyRejection', () => {
   const response = (status: number, body: unknown = { code: 20001 }) =>
     new Response(JSON.stringify(body), { status })
 
-  it('is a 401, or sendTx rejecting the public key', async () => {
+  it('is a 401, or a 400 rejecting the public key, expiry or IP', async () => {
     await expect(isSignerKeyRejection(response(401))).resolves.toBe(true)
     await expect(isSignerKeyRejection(response(400, { code: 21108 }))).resolves.toBe(true)
+    await expect(isSignerKeyRejection(response(400, { code: 71001 }))).resolves.toBe(true)
+    await expect(isSignerKeyRejection(response(400, { code: 71006 }))).resolves.toBe(true)
   })
 
   it('is not any other failure', async () => {
@@ -153,5 +214,24 @@ describe('isSignerKeyRejection', () => {
     await expect(isSignerKeyRejection(new Response('nope', { status: 400 }))).resolves.toBe(false)
     await expect(isSignerKeyRejection(response(429))).resolves.toBe(false)
     await expect(isSignerKeyRejection(response(500))).resolves.toBe(false)
+  })
+})
+
+describe('isApikeysRejection', () => {
+  const response = (status: number, body: unknown = { code: 20001 }) =>
+    new Response(JSON.stringify(body), { status })
+
+  it('matches all expected apikeys rejection responses', async () => {
+    await expect(isApikeysRejection(response(401))).resolves.toBe(true)
+    await expect(isApikeysRejection(response(400, { code: 21109 }))).resolves.toBe(true)
+    await expect(isApikeysRejection(response(400, { code: 21108 }))).resolves.toBe(true)
+    await expect(isApikeysRejection(response(400, { code: 71001 }))).resolves.toBe(true)
+    await expect(isApikeysRejection(response(400, { code: 71006 }))).resolves.toBe(true)
+  })
+
+  it('does not match unexpected failures', async () => {
+    await expect(isApikeysRejection(response(400))).resolves.toBe(false)
+    await expect(isApikeysRejection(response(429))).resolves.toBe(false)
+    await expect(isApikeysRejection(response(500))).resolves.toBe(false)
   })
 })

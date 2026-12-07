@@ -82,22 +82,17 @@ export const readAllowedApiKeyIndexes = (): number[] =>
 
 const ALLOWED_ACCOUNT_INDEX_ENV = 'STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX'
 
-/** The only account a frontend may sign in with, null for any; required with STRATEGIES_TLS_IP. */
-export const readAllowedAccountIndex = (required: boolean): number | null => {
-  const value = readEnv(ALLOWED_ACCOUNT_INDEX_ENV)
-  if (value === 'any') return null
-  if (value === undefined) {
-    if (!required) return null
-    throw new Error(
-      `${ALLOWED_ACCOUNT_INDEX_ENV} is required with STRATEGIES_TLS_IP: set it to your account index, or to any to let the first account that signs in claim the server`,
-    )
+/** The only account a frontend may sign in with. */
+export const readAllowedAccountIndex = (): number => {
+  if (readEnv(ALLOWED_ACCOUNT_INDEX_ENV) === undefined) {
+    throw new Error(`${ALLOWED_ACCOUNT_INDEX_ENV} is required: set it to your account index`)
   }
   return readIntEnv(ALLOWED_ACCOUNT_INDEX_ENV, 0, Number.MAX_SAFE_INTEGER)
 }
 
 /** Refuses a store registered to another account: its strategies would run with no frontend allowed in. */
-export const checkRegisteredAccountIndex = (allowed: number | null, registered: number | null) => {
-  if (allowed === null || registered === null || registered === allowed) return
+export const checkRegisteredAccountIndex = (allowed: number, registered: number | null) => {
+  if (registered === null || registered === allowed) return
   throw new Error(
     `${ALLOWED_ACCOUNT_INDEX_ENV}=${allowed} but the store is registered to account ${registered}: set it to ${registered}, or run uninstall-service --delete-running-strategies to delete the store`,
   )

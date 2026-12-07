@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { keyBy, mapValues, pick } from 'lodash-es'
 import { useEffect } from 'react'
-import { getDisplayDecimals } from '../utils/multiplier'
+import { getDisplayDecimals, withoutMultiplier } from '../utils/multiplier'
 import type { AssetMeta } from '../types/compatibility'
 import { ASSET_FIELDS } from '../constants/pickedFields'
 import { INIT_DATA_REFETCH_INTERVAL } from '../utils/common'
 import { useLighterStore } from '../store/useLighterStore'
 import { selectDisplaySymbols } from '../store/tokens/selectors'
+import { selectDisableMarketMultipliers } from '../store/preferences/selectors'
 import { withDisplaySymbol } from '../utils/withDisplaySymbol'
 import { apis } from '../lib/apis'
 
@@ -39,15 +40,16 @@ const useAssetMetasQuery = () =>
 export const useInitAssetMetas = () => {
   const assetMetasQuery = useAssetMetasQuery()
   const displaySymbols = useLighterStore(selectDisplaySymbols)
+  const disableMarketMultipliers = useLighterStore(selectDisableMarketMultipliers)
 
   useEffect(() => {
     if (!assetMetasQuery.data) return
 
     useLighterStore.setState({
       assetMetas: mapValues(assetMetasQuery.data, (meta) =>
-        withDisplaySymbol(meta, displaySymbols),
+        withDisplaySymbol(withoutMultiplier(meta, disableMarketMultipliers), displaySymbols),
       ),
       assetMetasLoaded: true,
     })
-  }, [assetMetasQuery.data, displaySymbols])
+  }, [assetMetasQuery.data, displaySymbols, disableMarketMultipliers])
 }
