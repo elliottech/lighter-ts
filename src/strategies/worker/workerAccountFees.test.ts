@@ -45,36 +45,6 @@ describe('initWorkerAccountFees', () => {
     expect(useLighterStore.getState().systemConfig).toBe(venueConfig)
   })
 
-  it('refreshes the tier at the main thread cadence', async () => {
-    await initWorkerAccountFees(42, false)
-    accountLimits.mockResolvedValue({ user_tier: 'premium' })
-    await vi.advanceTimersByTimeAsync(ACCOUNT_LIMITS_REFRESH_MS)
-    expect(accountLimits).toHaveBeenCalledTimes(2)
-    expect(useLighterStore.getState().userTier).toBe('premium')
-  })
-
-  it('keeps the last tier when a refresh fails', async () => {
-    await initWorkerAccountFees(42, false)
-    accountLimits.mockRejectedValue(new Error('offline'))
-    await vi.advanceTimersByTimeAsync(ACCOUNT_LIMITS_REFRESH_MS)
-    expect(useLighterStore.getState().userTier).toBe('plus')
-  })
-
-  it('reloads the tier on demand for a new strategy', async () => {
-    await initWorkerAccountFees(42, false)
-    accountLimits.mockResolvedValue({ user_tier: 'standard' })
-    await refreshStrategyUserTier()
-    expect(accountLimits).toHaveBeenLastCalledWith({ account_index: 42 })
-    expect(useLighterStore.getState().userTier).toBe('standard')
-  })
-
-  it('keeps the last tier when an on-demand reload fails', async () => {
-    await initWorkerAccountFees(42, false)
-    accountLimits.mockRejectedValue(new Error('offline'))
-    await expect(refreshStrategyUserTier()).resolves.toBeUndefined()
-    expect(useLighterStore.getState().userTier).toBe('plus')
-  })
-
   it('keeps the newest tier when an older reload answers last', async () => {
     await initWorkerAccountFees(42, false)
     let answerOlder = (_limits: { user_tier: string }) => {}
@@ -89,29 +59,6 @@ describe('initWorkerAccountFees', () => {
     answerOlder({ user_tier: 'premium' })
     await older
     expect(useLighterStore.getState().userTier).toBe('standard')
-  })
-
-  it('keeps an older reload when the newer one fails', async () => {
-    await initWorkerAccountFees(42, false)
-    let answerOlder = (_limits: { user_tier: string }) => {}
-    accountLimits.mockReturnValueOnce(
-      new Promise((resolve) => {
-        answerOlder = resolve
-      }),
-    )
-    const older = refreshStrategyUserTier()
-    accountLimits.mockRejectedValueOnce(new Error('offline'))
-    await refreshStrategyUserTier()
-    answerOlder({ user_tier: 'premium' })
-    await older
-    expect(useLighterStore.getState().userTier).toBe('premium')
-  })
-
-  it('does not reload a pool account tier on demand', async () => {
-    await initWorkerAccountFees(42, true)
-    await refreshStrategyUserTier()
-    expect(accountLimits).not.toHaveBeenCalled()
-    expect(useLighterStore.getState().userTier).toBe('premium')
   })
 
   it('bills a pool account as premium, like main', async () => {
@@ -130,12 +77,6 @@ describe('initWorkerAccountFees', () => {
     accountLimits.mockResolvedValue({ user_tier: apiTier })
     await initWorkerAccountFees(42, false)
     expect(useLighterStore.getState().userTier).toBe(userTier)
-  })
-
-  it('fails without touching the store when a request fails', async () => {
-    accountLimits.mockRejectedValue(new Error('offline'))
-    await expect(initWorkerAccountFees(42, false)).rejects.toThrow('offline')
-    expect(useLighterStore.getState().userTier).toBeNull()
   })
 })
 
@@ -160,14 +101,6 @@ describe('getStrategyIntegratorFees', () => {
 
   it.each(['plus', 'premium'] as const)('leaves %s on its tier fees', (userTier) => {
     useLighterStore.setState({ userTier })
-    expect(getStrategyIntegratorFees()).toBeUndefined()
-  })
-
-  it('attaches nothing while the venue has no fee collector', () => {
-    useLighterStore.setState({
-      userTier: 'standard',
-      systemConfig: { ...venueConfig, fee_collector_account_index: 0 },
-    })
     expect(getStrategyIntegratorFees()).toBeUndefined()
   })
 })

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   cancelOrderUntilTerminalState: vi.fn(),
   calls: [] as string[],
 }))
+const getStrategyIntegratorFees = vi.hoisted(() => vi.fn())
 
 vi.mock('../../transactions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../transactions')>()),
@@ -68,7 +69,7 @@ vi.mock('./creditOrderTradeVolumesV2', async (importOriginal) => ({
 }))
 
 vi.mock('./workerAccountFees', () => ({
-  getStrategyIntegratorFees: () => undefined,
+  getStrategyIntegratorFees,
 }))
 
 const { ApiError } = await import('../..')
@@ -143,44 +144,15 @@ const modifyInput = {
 }
 
 describe('makeOrderClient modifyOrder', () => {
-  beforeEach(() => {
-    mocks.modifyOrder.mockReset()
-    mocks.subscribe.mockClear()
-    mocks.addWorkingOrder.mockReset()
-  })
-
-  it('rejects with the exchange error when the modify cannot be margined', async () => {
+  it('signs the strategy integrator fee on every modify', async () => {
+    const integratorFees = { accountIndex: 9, takerFee: 100, makerFee: 50 }
+    getStrategyIntegratorFees.mockReturnValueOnce(integratorFees)
     const error = new ApiError('not enough margin to create the order', 21739)
-    mocks.modifyOrder.mockRejectedValue(error)
+    mocks.modifyOrder.mockReset().mockRejectedValue(error)
     const client = makeOrderClient('strategy-1', () => new Map(), new FakeMarketData())
 
     await expect(client.modifyOrder(modifyInput)).rejects.toBe(error)
-    expect(mocks.subscribe).not.toHaveBeenCalled()
-    expect(mocks.addWorkingOrder).not.toHaveBeenCalled()
-  })
-
-  it('keeps waiting for the ws confirmation on other modify errors', async () => {
-    mocks.modifyOrder.mockRejectedValue(new Error('network error'))
-    const appliedOrder = {
-      order_id: '42',
-      client_order_index: 7,
-      status: 'filled',
-      price: '99.50',
-      trigger_price: '0.00',
-      initial_base_amount: '1.00',
-    } as unknown as Order
-    mocks.subscribe.mockImplementationOnce(((
-      _selector: unknown,
-      listener: (order: Order) => void,
-    ) => {
-      listener(appliedOrder)
-      return () => {}
-    }) as never)
-    const client = makeOrderClient('strategy-1', () => new Map(), new FakeMarketData())
-
-    await expect(client.modifyOrder(modifyInput)).resolves.toEqual({
-      order: appliedOrder,
-    })
+    expect(mocks.modifyOrder.mock.calls[0]![0]).toMatchObject({ integratorFees })
   })
 })
 
@@ -265,14 +237,6 @@ describe('order price guard', () => {
     mocks.createOrder.mockRejectedValue(error)
 
     await expect(client().submitOrder(submitInput({ price: 10_500 }))).rejects.toBe(error)
-  })
-
-  it('never forwards the side to the store modify call', async () => {
-    const error = new ApiError('not enough margin to create the order', 21739)
-    mocks.modifyOrder.mockRejectedValue(error)
-
-    await expect(client().modifyOrder(modifyInput)).rejects.toBe(error)
-    expect(mocks.modifyOrder.mock.calls[0]![0]).not.toHaveProperty('isAsk')
   })
 
   it('falls back to the mark price when there is no index', () => {

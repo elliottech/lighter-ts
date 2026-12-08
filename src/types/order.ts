@@ -64,6 +64,8 @@ export type ModifyOrderParams = {
   baseAmount: number
   price: number
   triggerPrice: number
+  // The backend replaces the order's integrator fee with this one; undefined removes it.
+  integratorFees: IntegratorFees | undefined
 }
 
 export type OrderParams =

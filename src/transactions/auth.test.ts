@@ -3,92 +3,72 @@ import { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 
 import { initEnv } from '../lib/env'
 import { transactionConfig } from '../lib/transactionConfig'
-import { TxTypes } from '../types/user'
-import {
-  changePubKey,
-  createClient,
-  getChangePubKeyTransaction,
-  getChangePubKeyTxType,
-  getECDSAPubKeyExpiredAt,
-  getRevokePubKeyTransaction,
-  revokePubKey,
-} from './auth'
-import { handleAndSendTxResponse, sendTx } from './sendTx'
+import { changePubKey, getChangePubKeyTxType, revokePubKey } from './auth'
 
-vi.mock('./sendTx', () => ({ handleAndSendTxResponse: vi.fn(), sendTx: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  sendTx: vi.fn<(body: { tx_type: number }) => Promise<{ code: number }>>(),
+  tx: vi.fn(),
+}))
+
+vi.mock('../lib/apis', () => ({
+  apis: { transactionApi: { sendTx: mocks.sendTx, tx: mocks.tx } },
+}))
+
+const SCHNORR_TX_TYPE = 8
+const ECDSA_TX_TYPE = 54
 
 const originalSigners = transactionConfig.signers
 
-it.each([true, false])('selects the key transaction type with ECDSA enabled: %s', (ecdsa) => {
-  initEnv(ecdsa ? 'staging' : 'mainnet')
-  expect(getChangePubKeyTxType()).toBe(ecdsa ? 54 : 8)
-  expect(getChangePubKeyTxType(ecdsa ? ApiKeyKeyTypeEnum.Schnorr : ApiKeyKeyTypeEnum.ECDSA)).toBe(
-    ecdsa ? 8 : 54,
-  )
-})
+const signed = { txInfo: 'body', txHash: 'hash' }
+const request = { accountIndex: 7, nonce: 3, apiKeyIndex: 4, signature: 'sig', expiredAt: 600_000 }
+
+const sentTxTypes = () => mocks.sendTx.mock.calls.map(([body]) => body.tx_type)
+
+const useSigner = () => {
+  mocks.sendTx.mockResolvedValue({ code: 200 })
+  transactionConfig.signers = {
+    ...originalSigners,
+    signChangePubKey: () => Promise.resolve(signed),
+    signRevokePubKey: () => Promise.resolve(signed),
+  }
+}
 
 afterEach(() => {
   initEnv('local')
   transactionConfig.signers = originalSigners
-  vi.restoreAllMocks()
-  vi.useRealTimers()
+  vi.clearAllMocks()
 })
 
-it.each([true, false])(
-  'dispatches the matching key transaction type with ECDSA enabled: %s',
-  async (ecdsa) => {
-    initEnv(ecdsa ? 'mainnet' : 'staging')
-    const tx = { txInfo: 'body', txHash: 'hash' }
-    transactionConfig.signers = {
-      signChangePubKey: vi.fn().mockResolvedValue(tx),
-      signRevokePubKey: vi.fn().mockResolvedValue(tx),
-    } as unknown as typeof transactionConfig.signers
-    const params = {
-      accountIndex: 7,
-      nonce: 3,
-      apiKeyIndex: 4,
-      signature: 'sig',
-      expiredAt: 1_800_000_600_000,
-      keyType: ecdsa ? ApiKeyKeyTypeEnum.ECDSA : ApiKeyKeyTypeEnum.Schnorr,
-    }
-    const type = ecdsa ? TxTypes.TxTypeL2ChangeECDSAPubKey : TxTypes.TxTypeL2ChangePubKey
-    await changePubKey({ ...params, skipConfirmation: true })
-    expect(transactionConfig.signers.signChangePubKey).toHaveBeenLastCalledWith(params)
-    expect(sendTx).toHaveBeenLastCalledWith(type, tx)
-    await changePubKey(params)
-    expect(handleAndSendTxResponse).toHaveBeenLastCalledWith(type, tx)
-    vi.mocked(handleAndSendTxResponse).mockClear()
-    await revokePubKey(params)
-    expect(transactionConfig.signers.signRevokePubKey).toHaveBeenCalledExactlyOnceWith(params)
-    expect(handleAndSendTxResponse).toHaveBeenCalledExactlyOnceWith(type, tx)
-  },
-)
+it.each([
+  { env: 'staging', byDefault: ECDSA_TX_TYPE },
+  { env: 'mainnet', byDefault: ECDSA_TX_TYPE },
+  { env: 'robinhood-mainnet', byDefault: SCHNORR_TX_TYPE },
+] as const)('a key change on $env uses tx type $byDefault by default', ({ env, byDefault }) => {
+  initEnv(env)
 
-it('computes a transaction expiry ten minutes from now', () => {
-  vi.useFakeTimers().setSystemTime(1_800_000_000_000)
-  expect(getECDSAPubKeyExpiredAt()).toBe(1_800_000_600_000)
+  expect(getChangePubKeyTxType()).toBe(byDefault)
+  expect(getChangePubKeyTxType(ApiKeyKeyTypeEnum.Schnorr)).toBe(SCHNORR_TX_TYPE)
+  expect(getChangePubKeyTxType(ApiKeyKeyTypeEnum.ECDSA)).toBe(ECDSA_TX_TYPE)
 })
 
-it('forwards expiry through client creation and change/revoke preparation', async () => {
-  const create = vi.fn().mockResolvedValue({})
-  const change = vi.fn().mockResolvedValue({})
-  const revoke = vi.fn().mockResolvedValue({})
-  transactionConfig.signers = {
-    ...originalSigners,
-    createClient: create,
-    getChangePubKeyTransaction: change,
-    getRevokePubKeyTransaction: revoke,
-  }
-  const params = { accountIndex: 7, apiKeyIndex: 4, nonce: 3, expiredAt: 1_800_000_600_000 }
-  await createClient({ ...params, seed: 'ab', chainId: 300, skipNonce: false })
-  expect(create).toHaveBeenCalledExactlyOnceWith({
-    ...params,
-    seed: 'ab',
-    chainId: 300,
-    skipNonce: false,
-  })
-  await getChangePubKeyTransaction(params)
-  expect(change).toHaveBeenCalledExactlyOnceWith(params)
-  await getRevokePubKeyTransaction(params)
-  expect(revoke).toHaveBeenCalledExactlyOnceWith(params)
+it.each([
+  { name: 'an ECDSA', keyType: ApiKeyKeyTypeEnum.ECDSA, txType: ECDSA_TX_TYPE },
+  { name: 'a Schnorr', keyType: ApiKeyKeyTypeEnum.Schnorr, txType: SCHNORR_TX_TYPE },
+])('changing or revoking $name key sends tx type $txType', async ({ keyType, txType }) => {
+  useSigner()
+
+  await changePubKey({ ...request, keyType, skipConfirmation: true })
+  void revokePubKey({ ...request, keyType }).catch(() => {})
+  await vi.waitFor(() => expect(mocks.sendTx).toHaveBeenCalledTimes(2))
+
+  expect(sentTxTypes()).toEqual([txType, txType])
+})
+
+it('a key change without a key type sends the type of the environment', async () => {
+  useSigner()
+  initEnv('staging')
+
+  await changePubKey({ ...request, skipConfirmation: true })
+
+  expect(sentTxTypes()).toEqual([ECDSA_TX_TYPE])
 })

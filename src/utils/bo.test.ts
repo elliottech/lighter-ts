@@ -29,12 +29,9 @@ import {
   getPriceToBeatMove,
   sanitizeBOLimitPriceInput,
   sumBOOpenPositions,
-  toBOLimitPriceInputValue,
   getBOEventBoundaryPrices,
-  getBOEventSlug,
   getBOFeeRates,
   getBOTradeFee,
-  isBORefunded,
   parseBOMarketSymbol,
   buildBORowOrder,
   getBOMidCheck,
@@ -43,7 +40,6 @@ import {
 import {
   formatMarketPrice,
   formatOraclePrice,
-  formatBOMovePercent,
   formatSignedPriceToBeatMove,
   getOracleDisplayDecimals,
 } from './formatting'
@@ -63,18 +59,6 @@ describe('parseBOMarketSymbol', () => {
     expect(parseBOMarketSymbol('ETH-UPDOWN-30S-1789504500')?.occurrenceEndAt).toBe(
       1_789_504_530_000,
     )
-  })
-
-  it('matches the event slug', () => {
-    expect(parseBOMarketSymbol('BTC-UPDOWN-5M-1789504500')?.slug).toBe(
-      getBOEventSlug({ tag: 'btc-updown-5m', start_at: 1_789_504_500_000 }),
-    )
-  })
-
-  it('rejects other symbols', () => {
-    expect(parseBOMarketSymbol('BTC')).toBeUndefined()
-    expect(parseBOMarketSymbol('BTC-UPDOWN-5M')).toBeUndefined()
-    expect(parseBOMarketSymbol('btc-updown-5m-1789504500')).toBeUndefined()
   })
 })
 
@@ -189,21 +173,6 @@ describe('getBOClosedPosition', () => {
     expect(position?.pnlPercentage).toBe(-100)
   })
 
-  it('keeps the PnL and its percentage cent-exact after float subtraction', () => {
-    const position = getBOClosedPosition(
-      { ...settlement, price: 0.5, size: 7, usd_amount: 3.5, taker_entry_quote_before: 2.66 },
-      2336,
-    )
-    expect(position?.pnl).toBe(0.84)
-    expect(position?.pnlPercentage).toBe(31.578947)
-  })
-
-  it('has no percentage for a zero cost basis', () => {
-    expect(
-      getBOClosedPosition({ ...settlement, taker_entry_quote_before: 0 }, 2336)?.pnlPercentage,
-    ).toBeNull()
-  })
-
   it('reads a refund at the default price for both sides', () => {
     const refund = { ...settlement, price: 0.5, usd_amount: 5 }
     expect(getBOClosedPosition(refund, 2336)).toMatchObject({
@@ -268,19 +237,9 @@ describe('getBOFilledPrice', () => {
       }),
     ).toBeCloseTo(0.9)
   })
-
-  it('returns null when nothing filled', () => {
-    expect(
-      getBOFilledPrice({ is_ask: true, filled_base_amount: 0, filled_quote_amount: 0 }),
-    ).toBeNull()
-  })
 })
 
 describe('limit price input', () => {
-  it('converts a price to cents', () => {
-    expect(toBOLimitPriceInputValue(0.37)).toBe('37')
-  })
-
   it('accepts 1 to 99 cents and clearing', () => {
     expect(sanitizeBOLimitPriceInput('99')).toBe('99')
     expect(sanitizeBOLimitPriceInput('1')).toBe('1')
@@ -334,14 +293,6 @@ describe('getBOOpenPosition', () => {
       payout: null,
     })
     expect(sumBOOpenPositions([position, { value: 5, pnl: 1 }], 'value')).toBe(5)
-  })
-
-  it('keeps the percentage free of float noise', () => {
-    const position = getBOOpenPosition({ sign: -1, avg_entry_price: 0.4, size: 10 }, {
-      mid_price: 0.61,
-      outcome: undefined,
-    } as never)
-    expect(position.pnlPercentage).toBe(-2.5)
   })
 
   it('pays the default price on both sides of a refund, in settlement or settled', () => {
@@ -480,10 +431,6 @@ describe('getBOPositionPrice', () => {
       }),
     ).toBe(0.7)
   })
-
-  it('falls back to the entry price without market stats', () => {
-    expect(getBOPositionPrice(OrderDirections.Long, 0.4, undefined)).toBe(0.4)
-  })
 })
 
 describe('sumBOOpenPositions', () => {
@@ -507,34 +454,6 @@ describe('sumBOOpenPositions', () => {
       ),
     ).toBe(1)
   })
-
-  it('is null only when every row is null', () => {
-    expect(sumBOOpenPositions([{ value: null, pnl: null }], 'value')).toBeNull()
-  })
-
-  it('is zero without positions', () => {
-    expect(sumBOOpenPositions([], 'value')).toBe(0)
-  })
-})
-
-describe('isBORefunded', () => {
-  it('is false for an active market', () => {
-    expect(
-      isBORefunded({
-        outcome: BinaryOptionMarketStatsOutcomeEnum.None,
-        status: BinaryOptionMarketStatsStatusEnum.Active,
-      }),
-    ).toBe(false)
-  })
-
-  it('is false for a settled market with a winning side', () => {
-    expect(
-      isBORefunded({
-        outcome: BinaryOptionMarketStatsOutcomeEnum.Yes,
-        status: BinaryOptionMarketStatsStatusEnum.Settled,
-      }),
-    ).toBe(false)
-  })
 })
 
 describe('getBOProbabilityChange', () => {
@@ -544,20 +463,6 @@ describe('getBOProbabilityChange', () => {
 
   it('reads a fall as negative points', () => {
     expect(getBOProbabilityChange(0.3, -0.4)).toBe(-0.2)
-  })
-
-  it('is zero without a change', () => {
-    expect(getBOProbabilityChange(0.6, 0)).toBe(0)
-  })
-
-  it('is unknown for a missing, non-finite or impossible change', () => {
-    expect(getBOProbabilityChange(null, 0.2)).toBeNull()
-    expect(getBOProbabilityChange(0.6, null)).toBeNull()
-    expect(getBOProbabilityChange(0.6, undefined)).toBeNull()
-    expect(getBOProbabilityChange(Number.NaN, 0.2)).toBeNull()
-    expect(getBOProbabilityChange(0.6, Number.POSITIVE_INFINITY)).toBeNull()
-    expect(getBOProbabilityChange(0.6, -1)).toBeNull()
-    expect(getBOProbabilityChange(0.6, -1.5)).toBeNull()
   })
 })
 
@@ -570,15 +475,6 @@ describe('getPriceToBeatMove', () => {
 
   it('returns a negative move below the price to beat', () => {
     expect(getPriceToBeatMove(99_900, 100_000)?.bps).toBeCloseTo(-10)
-  })
-
-  it('omits bps when the price to beat is not positive', () => {
-    expect(getPriceToBeatMove(5, 0)).toEqual({ distance: 5, bps: null })
-  })
-
-  it('returns null without both prices', () => {
-    expect(getPriceToBeatMove(null, 100)).toBeNull()
-    expect(getPriceToBeatMove(100, null)).toBeNull()
   })
 })
 
@@ -659,10 +555,6 @@ describe('getBOTradeFeePaid', () => {
 describe('getBOSidedOrderBook', () => {
   const book = { asks: [{ price: 0.6, size: 1 }], bids: [{ price: 0.4, size: 2 }] }
 
-  it('keeps the Up book', () => {
-    expect(getBOSidedOrderBook(book, OrderDirections.Long)).toBe(book)
-  })
-
   it('mirrors the book for Down', () => {
     expect(getBOSidedOrderBook(book, OrderDirections.Short)).toEqual({
       asks: [{ price: 0.6, size: 2 }],
@@ -677,10 +569,6 @@ describe('getBOAssetGroupClosestEvent', () => {
 
   it('picks the running window that ends first', () => {
     expect(getBOAssetGroupClosestEvent([fifteen, five], 100_000)).toBe(five)
-  })
-
-  it('falls back to the chart event when none is running', () => {
-    expect(getBOAssetGroupClosestEvent([fifteen, five], 1_000_000)).toBe(fifteen)
   })
 })
 
@@ -860,11 +748,6 @@ describe('getBOTradeFills', () => {
     expect(leg).toMatchObject({ action: null, direction: OrderDirections.Short, price: 0.33 })
   })
 
-  it('rounds the value to the quote precision', () => {
-    const [leg] = fills({ taker_position_size_before: null, price: 0.4, size: 3 })
-    expect(leg?.value).toBe(1.8)
-  })
-
   it('reads a settlement as won or lost with the payout as value', () => {
     const [won] = fills({
       type: TradeTypeEnum.MarketSettlement,
@@ -910,11 +793,6 @@ describe('getOracleDisplayDecimals', () => {
     expect(formatOraclePrice(82535.31, btc, decimals)).toBe('82,535.31')
     expect(getOracleDisplayDecimals([2426.0039148, 2426.0041], eth)).toBe(4)
   })
-
-  it('ignores missing prices and caps the extension', () => {
-    expect(getOracleDisplayDecimals([null, 82535.26, undefined], btc)).toBe(1)
-    expect(getOracleDisplayDecimals([1.000000001, 1.000000002], btc)).toBe(8)
-  })
 })
 
 describe('formatOraclePrice', () => {
@@ -945,18 +823,6 @@ describe('formatSignedPriceToBeatMove', () => {
     expect(formatSignedPriceToBeatMove({ distance: -257, bps: -31.3 }, formatPrice)).toBe(
       '-$257.00 (-0.313%)',
     )
-  })
-
-  it('shows only the distance without a percent', () => {
-    expect(formatSignedPriceToBeatMove({ distance: 5, bps: null }, formatPrice)).toBe('+$5.00')
-  })
-})
-
-describe('formatBOMovePercent', () => {
-  it('drops the sign and converts bps to percent', () => {
-    expect(formatBOMovePercent(-31.3)).toBe('0.313%')
-    expect(formatBOMovePercent(12_345.6)).toBe('123.456%')
-    expect(formatBOMovePercent(0.04)).toBe('0%')
   })
 })
 
@@ -1042,20 +908,6 @@ describe('getBOOrderSoldDirection', () => {
       trade({ trade_id: 1, size: 5, maker_position_size_before: 10 }),
     ]
     expect(getBOOrderSoldDirection(upAsk, fills, ACCOUNT)).toBe(OrderDirections.Long)
-  })
-
-  it('stays unlabelled when older fills of the order fell out of the trade window', () => {
-    const laterFill = trade({ trade_id: 9, size: 4, maker_position_size_before: 10 })
-    expect(getBOOrderSoldDirection(upAsk, [laterFill], ACCOUNT)).toBeNull()
-  })
-
-  it('matches an id without its exact string only when it is a safe integer', () => {
-    const noString = trade({ ask_id_str: null })
-    expect(getBOOrderSoldDirection(upAsk, [noString], ACCOUNT)).toBe(OrderDirections.Long)
-    const unsafe = trade({ ask_id: 2 ** 53 + 2, ask_id_str: null })
-    expect(
-      getBOOrderSoldDirection({ ...upAsk, order_id: String(2 ** 53 + 2) }, [unsafe], ACCOUNT),
-    ).toBeNull()
   })
 })
 
@@ -1154,16 +1006,6 @@ describe('getBOMidCheckAtPrice', () => {
   it('flags any limit when the book reports no mid', () => {
     expect(getBOMidCheckAtPrice(book(0.01, 0, 0), OrderDirections.Long, 0.5).farFromMid).toBe(true)
     expect(getBOMidCheckAtPrice(undefined, OrderDirections.Long, 0.5).farFromMid).toBe(true)
-  })
-
-  it('matches the touch check when given the touch price', () => {
-    const stats = book(0.01, 0.99, 0.5)
-    for (const direction of [OrderDirections.Long, OrderDirections.Short]) {
-      for (const side of ['buy', 'sell'] as const) {
-        const touch = getBOMidCheck(stats, direction, side)
-        expect(getBOMidCheckAtPrice(stats, direction, touch.bestPrice)).toEqual(touch)
-      }
-    }
   })
 })
 

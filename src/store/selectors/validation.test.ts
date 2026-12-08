@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { OrderBookDetail } from '../../types/compatibility'
 import type { TimeInForce } from '../place-order/utils'
-import { selectIsPlaceOrderSizeInvalid, selectPlaceOrderSizeErrorText } from './validation'
+import { selectPlaceOrderSizeErrorText } from './validation'
 
 const market = {
   display_price_decimals: 2,
@@ -231,15 +231,5 @@ describe('selectPlaceOrderSizeErrorText', () => {
         }),
       ).toEqual({ key: 'order_size_zero_warning' })
     })
-  })
-})
-
-describe('selectIsPlaceOrderSizeInvalid', () => {
-  it('is invalid for an empty input or a size error', () => {
-    expect(selectIsPlaceOrderSizeInvalid.resultFunc(true, null)).toBe(true)
-    expect(
-      selectIsPlaceOrderSizeInvalid.resultFunc(false, { key: 'order_size_zero_warning' }),
-    ).toBe(true)
-    expect(selectIsPlaceOrderSizeInvalid.resultFunc(false, null)).toBe(false)
   })
 })

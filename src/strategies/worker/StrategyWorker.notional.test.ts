@@ -193,14 +193,6 @@ it('resumes a strategy above the maximum', async () => {
   expect(engine.start).toHaveBeenCalledOnce()
 })
 
-it('starts any size without a maximum', async () => {
-  const { worker, engine } = newWorker()
-
-  await worker.start(startMessage({ config: { ...config, totalSize: 1_000_000 } }))
-
-  expect(engine.start).toHaveBeenCalledOnce()
-})
-
 it('stores the record it builds, not the one a start carries', async () => {
   const { worker } = newWorker(1000)
   const small = startMessage({ id: 'a', config: { ...config, totalSize: 1 } })

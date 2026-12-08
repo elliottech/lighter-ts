@@ -114,6 +114,8 @@ export interface StrategiesServerSignedPayload {
   seq: number
   accountIndex: number
   apiKeyIndex: number
+  /** Hex public key of the signing API key. Needed for an ECDSA key, which `/apikeys` lists only as its address. */
+  publicKey?: string
   command: StrategiesServerClientCommand
 }
 

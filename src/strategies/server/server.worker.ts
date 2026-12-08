@@ -25,7 +25,11 @@ import {
   isSignerKeyRejection,
   isWorkerRegistered,
 } from '../worker/workerAuth'
-import { readMaxStrategyNotional, readStrategyWorkerConfig } from './serverConfig'
+import {
+  readMaintenanceScheduleUrl,
+  readMaxStrategyNotional,
+  readStrategyWorkerConfig,
+} from './serverConfig'
 import { parseWorkerInput } from './serverInput'
 import type { ServerToWorker, WorkerToServer } from './serverProtocol'
 import { useStrategyStore } from '../store/strategyStore'
@@ -200,6 +204,7 @@ const worker = new StrategyWorker({
   strategyWorkerConfig,
   signersReady,
   maxStrategyNotional,
+  maintenanceScheduleUrl: readMaintenanceScheduleUrl(),
   refusePoolAccounts: true,
   limitRunningStrategies: true,
   checkKeyRestrictions: true,

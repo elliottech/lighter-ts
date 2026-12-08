@@ -89,6 +89,9 @@ export interface WsOrder {
   updated_at: number
   type: OrderTypeEnum
   time_in_force: OrderTimeInForceEnum
+  integrator_fee_collector_index?: string
+  integrator_taker_fee?: string
+  integrator_maker_fee?: string
 }
 
 export interface WsPosition {

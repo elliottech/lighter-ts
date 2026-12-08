@@ -16,6 +16,7 @@ const names = [
   '_getRevokeECDSAPubKeyTransaction',
   '_signChangeECDSAPubKey',
   '_signRevokeECDSAPubKey',
+  '_signModifyOrder',
 ] as const
 
 const setup = (response: object = {}) => {
@@ -41,7 +42,7 @@ afterEach(() => {
 })
 
 it.each([true, false])('routes key operations with ECDSA enabled: %s', async (ecdsa) => {
-  initEnv(ecdsa ? 'staging' : 'mainnet')
+  initEnv(ecdsa ? 'staging' : 'robinhood-mainnet')
   vi.useFakeTimers().setSystemTime(1_800_000_000_000)
   const { wasm, signers } = setup()
   const expiry = ecdsa ? [Date.now() + 10 * 60 * 1000] : []
@@ -141,4 +142,24 @@ it.each([
     }),
   ).rejects.toThrow('requires expiredAt')
   for (const name of names) expect(wasm[name]).not.toHaveBeenCalled()
+})
+
+it('signs the integrator fee on a modify only when the order has one', async () => {
+  const { wasm, signers } = setup({ txInfo: '{}', txHash: '0x' })
+  const params = {
+    accountIndex: 7,
+    marketId: 1,
+    orderId: '42',
+    baseAmount: 100,
+    price: 200,
+    triggerPrice: 0,
+    nonce: 3,
+  }
+  await signers.signModifyOrder({
+    ...params,
+    integratorFees: { accountIndex: 9, takerFee: 100, makerFee: 50 },
+  })
+  expect(wasm._signModifyOrder).toHaveBeenLastCalledWith(7, 1, '42', 100, 200, 0, 3, 9, 100, 50)
+  await signers.signModifyOrder({ ...params, integratorFees: undefined })
+  expect(wasm._signModifyOrder).toHaveBeenLastCalledWith(7, 1, '42', 100, 200, 0, 3)
 })

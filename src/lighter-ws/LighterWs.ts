@@ -4,6 +4,8 @@ import type { SendWsMessage } from './types/SendWsMessage'
 import { decodeWsMessage } from './utils/decodeWsMessage'
 import { transformWsMessage } from './utils/transformWsMessage'
 
+export const WS_CONNECT_TIMEOUT_MS = 10_000
+
 class LighterWs implements LighterWsInterface {
   private webSocket: WebSocket | null = null
 
@@ -22,17 +24,31 @@ class LighterWs implements LighterWsInterface {
       this.webSocket.binaryType = 'arraybuffer'
     }
     let opened = false
+    const giveUp = () => {
+      clearTimeout(connectTimeout)
+      this.close()
+      params.onClose?.()
+    }
+    // A socket can stay CONNECTING with no event (e.g. a network switch on
+    // mobile), which would block every reconnect until the app restarts.
+    const connectTimeout = setTimeout(() => {
+      params.onError?.(new Error('Websocket connect timed out'), { type: 'ws_connect_timeout' })
+      giveUp()
+    }, WS_CONNECT_TIMEOUT_MS)
     this.webSocket.onopen = () => {
       opened = true
+      clearTimeout(connectTimeout)
       params.onOpen?.(this)
     }
-    this.webSocket.onclose = params.onClose ?? null
+    this.webSocket.onclose = () => {
+      clearTimeout(connectTimeout)
+      params.onClose?.()
+    }
     // Node's WebSocket reports a rejected handshake (e.g. a revoked auth token)
     // with `error` only and never fires `close`.
     this.webSocket.onerror = () => {
       if (opened) return
-      this.close()
-      params.onClose?.()
+      giveUp()
     }
     this.webSocket.onmessage = (e) => {
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- WebSocket payload decoding is intentionally dynamic.

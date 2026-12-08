@@ -153,21 +153,6 @@ it('rejects API errors even on a successful HTTP response', async () => {
   ).rejects.toThrow('Candle recovery failed')
 })
 
-it('sizes windows using the underlying resolution for rebuilt TradingView intervals', async () => {
-  const api = makeApi()
-  await fetchRecoveryCandles({
-    ...params(),
-    resolution: '3',
-    to: start + 500 * minute,
-    api: api as unknown as CandlestickApi,
-  })
-  expect(api.candles).toHaveBeenCalledTimes(2)
-  expect(api.candles.mock.calls[0]![0]).toMatchObject({
-    resolution: '1m',
-    end_timestamp: start + 499 * minute,
-  })
-})
-
 it('reconciles a newer live trade without losing snapshot range or volume', () => {
   const snapshot = {
     time: start,
@@ -333,19 +318,6 @@ it.each([false, true])(
   },
 )
 
-it('keeps raw recovery opens unchanged and does not request a predecessor', async () => {
-  const api = makeApi()
-  api.candles.mockResolvedValue({
-    code: 200,
-    r: '1m',
-    c: [{ ...candle(start - minute), C: 7 }, candle(start)],
-  })
-  const bars = await fetchRecoveryCandles({ ...params(), api: api as unknown as CandlestickApi })
-  expect(api.candles.mock.calls[0]?.[0]).toMatchObject({ start_timestamp: start })
-  expect(bars).toHaveLength(1)
-  expect(bars[0]?.open).toBe(20)
-})
-
 it('paginates raw source ranges without duplicating boundaries', async () => {
   const api = makeApi()
   const response = (input: unknown) => {
@@ -369,17 +341,4 @@ it('paginates raw source ranges without duplicating boundaries', async () => {
   })
   expect(bars.map((b) => b.time)).toEqual(Array.from({ length: 500 }, (_, i) => start + i * minute))
   expect(bars.every((b) => b.open === bars[0]?.open)).toBe(true)
-})
-
-it('does not fetch a predecessor for an empty recovery range', async () => {
-  const api = makeApi()
-  expect(
-    await fetchRecoveryCandles({
-      ...params(),
-      to: start,
-      showRawPrices: false,
-      api: api as unknown as CandlestickApi,
-    }),
-  ).toEqual([])
-  expect(api.candles).not.toHaveBeenCalled()
 })

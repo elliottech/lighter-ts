@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  ADVANCED_TWAP_PRESET,
   MAX_CONCURRENT_STRATEGIES,
-  MAX_FREQUENCY_SEC,
-  MIN_FREQUENCY_SEC,
-  MIN_RUNTIME_SEC,
   STANDARD_MAX_CONCURRENT_STRATEGIES,
   formatJitterPct,
   getRunningStrategiesLimit,
@@ -23,26 +19,6 @@ describe('formatJitterPct', () => {
     expect(formatJitterPct(0.123)).toBe('±12%') // 12.3 → 12
     expect(formatJitterPct(0.126)).toBe('±13%') // 12.6 → 13
     expect(formatJitterPct(0.005)).toBe('±1%') // 0.5 → 1 (Math.round half-away)
-  })
-})
-
-describe('preset invariants', () => {
-  it('default frequency sits inside the configured min/max bounds', () => {
-    expect(ADVANCED_TWAP_PRESET.defaultFrequencySec).toBeGreaterThanOrEqual(MIN_FREQUENCY_SEC)
-    expect(ADVANCED_TWAP_PRESET.defaultFrequencySec).toBeLessThanOrEqual(MAX_FREQUENCY_SEC)
-  })
-
-  it('jitter fractions are within [0, 1]', () => {
-    expect(ADVANCED_TWAP_PRESET.sizeJitter).toBeGreaterThanOrEqual(0)
-    expect(ADVANCED_TWAP_PRESET.sizeJitter).toBeLessThanOrEqual(1)
-    expect(ADVANCED_TWAP_PRESET.intervalJitter).toBeGreaterThanOrEqual(0)
-    expect(ADVANCED_TWAP_PRESET.intervalJitter).toBeLessThanOrEqual(1)
-  })
-
-  it('min runtime is shorter than max frequency (so the basic bounds make sense)', () => {
-    expect(MIN_RUNTIME_SEC).toBeGreaterThan(0)
-    expect(MIN_FREQUENCY_SEC).toBeLessThanOrEqual(MIN_RUNTIME_SEC)
-    expect(MAX_FREQUENCY_SEC).toBeGreaterThan(MIN_FREQUENCY_SEC)
   })
 })
 

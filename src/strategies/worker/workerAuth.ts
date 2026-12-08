@@ -9,6 +9,7 @@ import {
   useLighterStore,
 } from '../..'
 import { formatUnknownError } from '../engine/errors'
+import { isListedApiKey } from '../../utils/apiKeyAddress'
 import { captureWorkerException } from './captureWorkerException'
 
 /** The seed or its API key is unusable; only a new signer fixes it, unlike a failed request. */
@@ -19,8 +20,6 @@ export class SignerRejectedError extends Error {
 let authenticatedSigner:
   | (Pick<WorkerSigner, 'accountIndex' | 'apiKeyIndex'> & { publicKey: string })
   | null = null
-
-const normalizeKey = (key: string) => key.toLowerCase().replace(/^0x/, '')
 
 const API_KEY_NOT_FOUND_CODE = 21109
 const INVALID_PUBLIC_KEY_CODE = 21108
@@ -128,7 +127,7 @@ const findSignerKeyError = async (
     return 'API key has expired, authenticate again'
   }
   const registered = apiKeys.find((key) => key.api_key_index === apiKeyIndex)
-  if (!registered?.public_key || normalizeKey(registered.public_key) !== normalizeKey(publicKey)) {
+  if (!isListedApiKey(registered?.public_key, publicKey)) {
     captureWorkerException(new Error('The API key is no longer registered for this seed'), {
       tags: { feature: 'strategy-worker-signer-key', accountIndex, apiKeyIndex },
     })

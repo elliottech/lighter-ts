@@ -164,7 +164,10 @@ function makeUntrackedOrderClient(
     },
     modifyOrder: async ({ isAsk, ...input }): Promise<ModifyResult> => {
       assertOrderPriceNearIndex(marketData, input.marketId, input.price, isAsk)
-      const order = await modifyOrderUntilApplied(input)
+      const order = await modifyOrderUntilApplied({
+        ...input,
+        integratorFees: getStrategyIntegratorFees(),
+      })
       return {
         order: await adoptOrCancel(order, input.accountIndex, input.marketId),
       }

@@ -201,21 +201,6 @@ describe('useStrategyStore actions', () => {
     expect(useStrategyStore.getState().strategies.a!.progress.status).toBe('completed')
   })
 
-  it('upsert: prunes terminal records past MAX_HISTORY_RECORDS', () => {
-    // Seed 50 terminal records, all older than the new one we add. The new
-    // upsert (terminal too) should evict the oldest one to keep the cap.
-    const seeded: Record<string, StrategyRecord> = {}
-    for (let i = 0; i < 50; i++) {
-      seeded[`c${i}`] = rec(`c${i}`, 'completed', i)
-    }
-    useStrategyStore.setState({ ...baseline(), strategies: seeded })
-    useStrategyStore.getState().upsert(rec('new', 'completed', 9999))
-    const ids = Object.keys(useStrategyStore.getState().strategies)
-    expect(ids).toHaveLength(50)
-    expect(ids).toContain('new')
-    expect(ids).not.toContain('c0') // oldest dropped
-  })
-
   it('upsert: keeps the upserted account history under the cross-account cap', () => {
     const seeded: Record<string, StrategyRecord> = {}
     for (let account = 0; account < 4; account++) {

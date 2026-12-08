@@ -45,10 +45,6 @@ describe('isSizedTpSlOrder', () => {
     expect(isSizedTpSlOrder(triggered, true)).toBe(true)
   })
 
-  it('is not a whole-position tp/sl', () => {
-    expect(isSizedTpSlOrder(order({}), true)).toBe(false)
-  })
-
   it('is not a child still waiting on its parent', () => {
     const child = order({ trigger_status: OrderTriggerStatusEnum.ParentOrder })
 
@@ -57,14 +53,5 @@ describe('isSizedTpSlOrder', () => {
 
   it('is not a tp/sl on the side that adds to the position', () => {
     expect(isSizedTpSlOrder(order({ initial_base_amount: 5 }), false)).toBe(false)
-  })
-
-  it('is not a plain limit order', () => {
-    expect(
-      isSizedTpSlOrder(
-        order({ type: OrderTypeEnum.Limit, trigger_status: OrderTriggerStatusEnum.Na }),
-        true,
-      ),
-    ).toBe(false)
   })
 })

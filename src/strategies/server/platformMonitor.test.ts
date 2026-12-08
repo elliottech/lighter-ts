@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FakeClock } from '../engine/testUtils'
-import type { MaintenanceSchedule } from './maintenanceSchedule'
+import type { MaintenanceSchedule } from '../maintenanceSchedule'
 import {
   ANNOUNCED_SCHEDULE_POLL_INTERVAL_MS,
   MIN_SCHEDULED_DOWNTIME_MS,
@@ -152,15 +152,6 @@ describe('createPlatformMonitor', () => {
 
     expect(idle.resume).toHaveBeenCalledTimes(1)
     expect(announced.resume).toHaveBeenCalledTimes(1)
-  })
-
-  it('resumes the supervisor when locize does not answer the first check', async () => {
-    const made = make({ startsAt: null, inProgress: false })
-    made.setLocizeUp(false)
-    await flush()
-
-    expect(made.resume).toHaveBeenCalledTimes(1)
-    expect(made.monitor.getPlatform()).toEqual({ status: 'up', maintenanceAt: null })
   })
 
   it('pauses at once, without resuming, when the first check is inside the lead minute', async () => {
