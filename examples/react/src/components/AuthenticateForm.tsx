@@ -107,11 +107,13 @@ const AuthenticateForm = () => {
     onMutate: () => {
       cancelledSignMessagesRef.current = false
     },
-    onSuccess: ({ body, pk, nonce, seed, useL1 }, { accountIndex }) =>
+    onSuccess: ({ body, pk, nonce, expiredAt, keyType, seed, useL1 }, { accountIndex }) =>
       changePubKeyMutation.mutate({
         accountIndex,
         shouldRefreshKey: false,
         nonce,
+        expiredAt,
+        keyType,
         message: body,
         pk,
         seed,
