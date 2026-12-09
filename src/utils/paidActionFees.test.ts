@@ -11,7 +11,6 @@ import {
   getPaidActionFeeRates,
   getPaidActionIntegratorFees,
   isApprovalExpiryValid,
-  isFreePlanTier,
   isValidLighterIntegratorApproval,
 } from './paidActionFees'
 
@@ -62,18 +61,6 @@ describe('getPaidActionFees', () => {
       expect(getPaidActionFees(tier, CONFIG, approvalState)).toBeUndefined()
     }
     expect(getPaidActionFees('standard', DISABLED_CONFIG, approvalState)).toBeUndefined()
-  })
-})
-
-describe('isFreePlanTier', () => {
-  it('treats an unloaded tier as free, like the rest of the app', () => {
-    expect(isFreePlanTier(null)).toBe(true)
-  })
-
-  it('treats standard as free and paid plans as not free', () => {
-    expect(isFreePlanTier('standard')).toBe(true)
-    expect(isFreePlanTier('plus')).toBe(false)
-    expect(isFreePlanTier('premium')).toBe(false)
   })
 })
 

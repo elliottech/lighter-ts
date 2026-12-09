@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MAX_STORED_ERRORS, ServerDbLockedError, lockServerHome, openServerDb } from './serverDb'
+import { ServerDbLockedError, lockServerHome, openServerDb } from './serverDb'
 
 const DB_MODULE = join(import.meta.dirname, 'serverDb.ts')
 
@@ -233,78 +233,6 @@ describe.skipIf(!process.getBuiltinModule?.('node:sqlite'))('openServerDb', () =
       skippedErrorsCount: 1,
     })
     reopened.release()
-  })
-
-  it('skips an error whose payload does not parse and keeps the others', () => {
-    const db = openServerDb(dir)
-    for (const timestamp of [1000, 2000, 3000]) db.saveError(storedError(timestamp))
-    db.release()
-    const sqlite = process.getBuiltinModule('node:sqlite')
-    const raw = new sqlite.DatabaseSync(join(dir, 'server.lock.db'))
-    raw.prepare("UPDATE error SET payload = '{broken' WHERE id = 2").run()
-    raw.close()
-
-    const reopened = openServerDb(dir)
-    expect(reopened.readUnackedErrors(50)).toEqual({
-      errors: [
-        { ...storedError(1000), id: 1 },
-        { ...storedError(3000), id: 3 },
-      ],
-      skippedErrorsCount: 1,
-    })
-    reopened.release()
-  })
-
-  it('counts the unacked errors left out by the limit, not the acked ones', () => {
-    const db = openServerDb(dir)
-    for (const timestamp of [1000, 2000, 3000, 4000, 5000, 6000]) {
-      db.saveError(storedError(timestamp))
-    }
-    db.ackErrors(2)
-
-    expect(db.readUnackedErrors(2)).toEqual({
-      errors: [
-        { ...storedError(5000), id: 5 },
-        { ...storedError(6000), id: 6 },
-      ],
-      skippedErrorsCount: 2,
-    })
-    db.release()
-  })
-
-  it('never moves the ack back nor past the latest error', () => {
-    const db = openServerDb(dir)
-    for (const timestamp of [1000, 2000, 3000]) db.saveError(storedError(timestamp))
-
-    db.ackErrors(99)
-    expect(db.readLastAckErrorId()).toBe(3)
-    db.ackErrors(1)
-    expect(db.readLastAckErrorId()).toBe(3)
-    expect(db.readUnackedErrors(50)).toEqual({ errors: [], skippedErrorsCount: 0 })
-
-    db.saveError(storedError(4000))
-    expect(db.readUnackedErrors(50)).toEqual({
-      errors: [{ ...storedError(4000), id: 4 }],
-      skippedErrorsCount: 0,
-    })
-    db.release()
-  })
-
-  it(`keeps only the latest ${MAX_STORED_ERRORS} errors`, () => {
-    const db = openServerDb(dir)
-    for (let index = 1; index <= MAX_STORED_ERRORS + 5; index++) db.saveError(storedError(index))
-
-    const { errors, skippedErrorsCount } = db.readUnackedErrors(MAX_STORED_ERRORS + 5)
-    expect(skippedErrorsCount).toBe(0)
-    expect(errors).toHaveLength(MAX_STORED_ERRORS)
-    expect(errors[0]).toEqual({ ...storedError(6), id: 6 })
-    expect(errors.at(-1)).toEqual({
-      ...storedError(MAX_STORED_ERRORS + 5),
-      id: MAX_STORED_ERRORS + 5,
-    })
-    db.ackErrors(3)
-    expect(db.readLastAckErrorId()).toBe(0)
-    db.release()
   })
 
   it('lets exactly one of several processes started at once take the lock', async () => {

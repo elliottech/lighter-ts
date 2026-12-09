@@ -52,6 +52,8 @@ import { useStrategyStore } from '../store/strategyStore'
 
 import { cancelOrderUntilTerminalState } from '../orderLifecycle'
 import { makeOrderClient } from './makeOrderClient'
+import { StrategyHeartbeats } from './strategyHeartbeats'
+import { MAINTENANCE_SCHEDULE_URL, fetchMaintenanceSchedule } from '../maintenanceSchedule'
 import { assertStrategyNotional } from './strategyNotional'
 import { freshStrategyRecord } from './freshStrategyRecord'
 import { getRunningStrategiesLimit } from '../presets'
@@ -73,6 +75,7 @@ type StartMessage = Extract<MainToWorker, { kind: 'start' }>
 type StopMessage = Extract<MainToWorker, { kind: 'stop' }>
 type RemoveMessage = Extract<MainToWorker, { kind: 'remove' }>
 
+const USER_STOP_REASON = 'Stopped by user'
 const PRICE_WAIT_TIMEOUT_MS = 30_000
 export const TIER_REFRESH_WAIT_MS = 5_000
 export const STRATEGY_POOL_ACCOUNT_ERROR = 'Strategies cannot run on a public pool account'
@@ -147,6 +150,7 @@ export class StrategyWorker {
   /** Stop reasons of strategies stopped while their start was still pending. */
   private readonly stoppedBeforeStart = new Map<string, string>()
   private readonly marketData: WorkerMarketData
+  private readonly heartbeats: StrategyHeartbeats
   private readonly websocket: WorkerWebsocket
   private readonly authenticated: Promise<number>
   private readonly strategyStoreLoaded: Promise<boolean>
@@ -179,6 +183,7 @@ export class StrategyWorker {
     onSignerRejected,
     checkKeyRestrictions = false,
     maxStrategyNotional,
+    maintenanceScheduleUrl = MAINTENANCE_SCHEDULE_URL,
     refusePoolAccounts = false,
     limitRunningStrategies = false,
   }: {
@@ -197,6 +202,8 @@ export class StrategyWorker {
     checkKeyRestrictions?: boolean
     /** New strategies estimated to trade more quote than this are aborted. */
     maxStrategyNotional?: number
+    /** Where planned downtimes are announced, for suppressing the Interrupted push. */
+    maintenanceScheduleUrl?: string
     /** Set to abort new strategies of a pool account, whether `authenticate` or the backend says it is one. */
     refusePoolAccounts?: boolean
     /** Set to abort new strategies once the account runs as many as its tier allows. */
@@ -207,6 +214,9 @@ export class StrategyWorker {
     this.strategyWorkerConfig = strategyWorkerConfig
     this.onSignerRejected = onSignerRejected
     this.checkKeyRestrictions = checkKeyRestrictions
+    this.heartbeats = new StrategyHeartbeats(clock, () =>
+      fetchMaintenanceSchedule(maintenanceScheduleUrl, strategyWorkerConfig.env),
+    )
     this.maxStrategyNotional = maxStrategyNotional
     this.refusePoolAccounts = refusePoolAccounts
     this.limitRunningStrategies = limitRunningStrategies
@@ -324,7 +334,7 @@ export class StrategyWorker {
   }
 
   stop(msg: StopMessage): void {
-    const reason = msg.reason ?? 'Stopped by user'
+    const reason = msg.reason ?? USER_STOP_REASON
     if (this.startingIds.has(msg.id)) {
       this.startingIds.get(msg.id)?.abort()
       this.startingIds.delete(msg.id)
@@ -383,9 +393,11 @@ export class StrategyWorker {
     // Any store action persists the whole store, even when it changes nothing.
     if (this.strategyStoreHydrated) {
       const state = useStrategyStore.getState()
+      const wasRunning = !unstored && state.strategies[id]?.progress.status === 'running'
       if (unstored) {
         state.upsert({ ...unstored, progress: { ...unstored.progress, status: 'aborted', reason } })
       } else state.patchProgress(id, { status: 'aborted', reason })
+      this.finishHeartbeat(id, wasRunning)
     }
     this.post({
       kind: 'event',
@@ -402,6 +414,7 @@ export class StrategyWorker {
   /** Marks a resumed strategy whose persisted fills already cover its size. */
   private completeStart(id: string): void {
     useStrategyStore.getState().patchProgress(id, { status: 'completed' })
+    this.finishHeartbeat(id, true)
     this.post({
       kind: 'event',
       id,
@@ -411,6 +424,17 @@ export class StrategyWorker {
         record: useStrategyStore.getState().strategies[id],
       },
     })
+  }
+
+  /** `notify` sends the strategy's completed or aborted push, for a strategy that ran and the user did not abort. */
+  private finishHeartbeat(id: string, notify: boolean): void {
+    const record = useStrategyStore.getState().strategies[id]
+    if (!record) return
+    const { status, reason } = record.progress
+    if (notify && reason !== USER_STOP_REASON) {
+      void trackWorkerTask(this.heartbeats.notifyFinished(record, status === 'aborted'))
+    }
+    void trackWorkerTask(this.heartbeats.finish(id, record.config.accountIndex))
   }
 
   /**
@@ -612,7 +636,12 @@ export class StrategyWorker {
         clock: this.clock,
         createdAt,
       },
-      makeEventListener(msg.id, () => this.engines, this.post),
+      makeEventListener(
+        msg.id,
+        () => this.engines,
+        this.post,
+        () => this.finishHeartbeat(msg.id, true),
+      ),
       msg.resume,
     )
     if (engine.getProgress().status !== 'running') {
@@ -621,6 +650,7 @@ export class StrategyWorker {
       return
     }
     this.engines.set(msg.id, engine)
+    this.heartbeats.start(msg.id, msg.config.accountIndex)
     const resumedOrders = msg.resume?.workingOrders
     if (resumedOrders) {
       try {

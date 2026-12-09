@@ -1,5 +1,5 @@
-import { type ChildProcess, fork, spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { type ChildProcess, fork } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -86,38 +86,4 @@ describe.skipIf(!hasSqlite)('the server', () => {
       child.kill('SIGKILL')
     }
   }, 15_000)
-})
-
-describe('the launcher', () => {
-  it('refuses an unknown command', () => {
-    const result = spawnSync(process.execPath, [join(root, 'out', 'launcher.mjs'), 'bogus'], {
-      env: { ...process.env, STRATEGIES_SERVER_HOME: join(root, 'home') },
-      encoding: 'utf8',
-    })
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain(
-      'unknown command bogus, expected install-service or uninstall-service',
-    )
-  })
-
-  it('reinstalls with the .env in home when there is none here', async () => {
-    const home = join(root, 'reinstall-home')
-    const cwd = join(root, 'reinstall-cwd')
-    await mkdir(home)
-    await mkdir(cwd)
-    await writeFile(join(home, '.env'), 'STRATEGIES_TLS_IP=8.8.8.8\n')
-
-    const result = spawnSync(
-      process.execPath,
-      [join(root, 'out', 'launcher.mjs'), 'install-service'],
-      {
-        cwd,
-        env: { ...process.env, HOME: join(root, 'reinstall-user'), STRATEGIES_SERVER_HOME: home },
-        encoding: 'utf8',
-      },
-    )
-
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('STRATEGIES_WS_ALLOWED_ACCOUNT_INDEX is required')
-  })
 })

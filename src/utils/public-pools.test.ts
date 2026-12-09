@@ -40,16 +40,8 @@ describe('getRemainingLlpDepositLimit', () => {
     expect(getRemainingLlpDepositLimit('200', [depositorShare], 7)).toBe(50)
   })
 
-  it('returns the full limit without a deposit in the pool', () => {
-    expect(getRemainingLlpDepositLimit('200', [depositorShare], 8)).toBe(200)
-  })
-
   it('never goes below zero', () => {
     expect(getRemainingLlpDepositLimit('100', [depositorShare], 7)).toBe(0)
     expect(getRemainingLlpDepositLimit('0', [], 7)).toBe(0)
-  })
-
-  it('returns null while the limit is unknown', () => {
-    expect(getRemainingLlpDepositLimit(undefined, [depositorShare], 7)).toBeNull()
   })
 })

@@ -64,6 +64,7 @@ describe('order lifecycle when the order left the book first', () => {
       price: 200,
       triggerPrice: 0,
       baseAmount: 100,
+      integratorFees: undefined,
     })
     await vi.waitFor(() => expect(mocks.listener).toBeDefined())
     mocks.listener?.(filledOrder)
@@ -96,6 +97,7 @@ describe('modify rejected by the exchange', () => {
     price: 200,
     triggerPrice: 0,
     baseAmount: 100,
+    integratorFees: undefined,
   }
 
   beforeEach(() => {
@@ -129,6 +131,7 @@ describe('modify rate-limited by the exchange', () => {
     price: 200,
     triggerPrice: 0,
     baseAmount: 100,
+    integratorFees: undefined,
   }
   const unchangedOrder = {
     client_order_index: 7,

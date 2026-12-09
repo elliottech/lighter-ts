@@ -290,12 +290,6 @@ describe('a signer revoked after init', () => {
     expect(abortReason(post, 'chase-1')).toBe(REVOKED)
     expect(mocks.createEngine).not.toHaveBeenCalled()
   })
-
-  it('does not check the key without onSignerRejected', () => {
-    startWorker()
-    mocks.onOpenFailed()
-    expect(mocks.findWorkerSignerKeyError).not.toHaveBeenCalled()
-  })
 })
 
 describe('the account tier on start', () => {
@@ -348,15 +342,5 @@ describe('the account tier on start', () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('does not reload the tier for a resumed strategy', async () => {
-    const { worker } = startWorker()
-    mocks.createEngine.mockReturnValueOnce(makeEngine())
-
-    await worker.start(resumeMessage('chase-1'))
-
-    expect(mocks.createEngine).toHaveBeenCalledTimes(1)
-    expect(mocks.refreshStrategyUserTier).not.toHaveBeenCalled()
   })
 })

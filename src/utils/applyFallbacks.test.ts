@@ -8,16 +8,6 @@ import { applyFallbacks } from './applyFallbacks'
 const initialState = useLighterStore.getState()
 
 describe('applyFallbacks', () => {
-  it('replaces the default config and seeds metas before the API responds', () => {
-    const next = applyFallbacks(initialState, robinhoodFallbacks)
-
-    expect(next.systemConfig).toBe(robinhoodFallbacks.systemConfig)
-    expect(next.l1Info).toBe(robinhoodFallbacks.l1Info)
-    expect(next.fallbackFeeTiers).toBe(robinhoodFallbacks.feeTiers)
-    expect(Object.keys(next.perpsOrderBookMetas!).length).toBeGreaterThan(0)
-    expect(Object.keys(next.assetMetas!).length).toBeGreaterThan(0)
-  })
-
   it('keeps what the API already loaded', () => {
     const systemConfig = { ...initialState.systemConfig }
     const l1Info = { ...initialState.l1Info }

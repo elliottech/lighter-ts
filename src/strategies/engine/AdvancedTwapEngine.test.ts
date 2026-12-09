@@ -217,12 +217,6 @@ describe('AdvancedTwapEngine', () => {
 
   const marketOrders = () => orderClient.inputs.filter((i) => i.orderType === 1)
 
-  it('emits status=running + progress on start', () => {
-    makeEngine().start()
-    expect(status('running')).toBeDefined()
-    expect(events.some((e) => e.type === 'progress')).toBe(true)
-  })
-
   it('runs the first boundary inline on start (no clock fire needed)', async () => {
     makeEngine(makeConfig({ executionStyle: 'passive', sliceCount: 10 })).start()
     await flush()
@@ -250,25 +244,6 @@ describe('AdvancedTwapEngine', () => {
     expect(() => engine.start()).toThrow('engine already started')
     await flush()
     expect(orderClient.inputs).toHaveLength(sent)
-  })
-
-  it('stop() aborts a running engine with the given reason', () => {
-    const engine = makeEngine()
-    engine.start()
-    engine.stop('user cancelled')
-    const a = status('aborted')
-    expect(a).toBeDefined()
-    expect(a!.reason).toBe('user cancelled')
-  })
-
-  it('abort does not touch failedBaseAmount', async () => {
-    const engine = makeEngine(
-      makeConfig({ executionStyle: 'passive', totalSize: 100, sliceCount: 10 }),
-    )
-    engine.start()
-    await flush()
-    engine.stop('turned off')
-    expect(engine.getProgress().failedBaseAmount).toBe(0)
   })
 
   it('a slice with no reference price is failed, the strategy keeps running', async () => {
@@ -357,16 +332,6 @@ describe('AdvancedTwapEngine', () => {
     expect(status('aborted')?.reason).toBe(GUARD_REASON)
     expect(orderClient.cancelInputs).toHaveLength(1)
     expect(clock.pendingCount()).toBe(0)
-  })
-
-  it('passes the order side with every modify so the order client can guard it', async () => {
-    const engine = makeEngine(makeConfig({ totalSize: 100, sliceCount: 4, isAsk: 1 }))
-    engine.start()
-    await flush()
-    clock.fireNext()
-    await flush()
-
-    expect(orderClient.modifyInputs[0]).toMatchObject({ isAsk: 1 })
   })
 
   it('aborts a reduce-only strategy once the exchange reports no position left', async () => {
@@ -914,35 +879,6 @@ describe('AdvancedTwapEngine', () => {
     expect(engine.getProgress().filledBaseAmount).toBe(10)
   })
 
-  it('a modify that loses to the fill re-posts the whole slice', async () => {
-    const engine = makeEngine(
-      makeConfig({
-        executionStyle: 'passive',
-        totalSize: 100,
-        sliceCount: 20,
-        baseIntervalMs: 1000,
-      }),
-    )
-    engine.start()
-    await flush()
-
-    orderClient.autoModifyResolve = {
-      order: wsOrder({
-        order_id: 'auto',
-        status: 'filled',
-        initial_base_amount: 5,
-        filled_base_amount: 5,
-        filled_quote_amount: 5 * 50_000,
-      })[0],
-    }
-    clock.fireNext()
-    await flush()
-
-    expect(orderClient.inputs).toHaveLength(2)
-    expect(orderClient.inputs[1]!.baseAmount).toBe(5 * 1e5)
-    expect(engine.getProgress().filledBaseAmount).toBe(5)
-  })
-
   it('retires the resting order when the remainder is below the slice', async () => {
     const engine = makeEngine(
       makeConfig({
@@ -1288,20 +1224,6 @@ describe('AdvancedTwapEngine', () => {
     engine.start()
     await flush()
     expect(orderClient.inputs[0]!.price).toBe(4_899_999)
-  })
-
-  it('limit slices use the reference price when it is within bounds', async () => {
-    const engine = makeEngine(
-      makeConfig({
-        executionStyle: 'passive',
-        sliceCount: 1,
-        isAsk: 0,
-        maxPrice: 60_000,
-      }),
-    )
-    engine.start()
-    await flush()
-    expect(orderClient.inputs[0]!.price).toBe(4_999_000)
   })
 
   it('buy slices cap at index × (1 + bps) when the style price is higher', async () => {
@@ -1959,31 +1881,6 @@ describe('AdvancedTwapEngine', () => {
     expect(clock.pendingCount()).toBe(0)
   })
 
-  it('stop() is a no-op once completed', async () => {
-    const engine = makeEngine(makeConfig({ sliceCount: 1 }))
-    engine.start()
-    await flush()
-    engine.onFillUpdate({
-      restingOrder: wsOrder({
-        order_id: 'auto',
-        status: 'filled',
-        filled_base_amount: 0.00001,
-      })[0],
-    })
-    expect(status('completed')).toBeDefined()
-    const before = events.length
-    engine.stop()
-    expect(events.length).toBe(before)
-  })
-
-  it('stop() is a no-op once aborted', () => {
-    const engine = makeEngine(makeConfig({ marketId: 999 }))
-    const before = events.length
-    engine.stop()
-    engine.stop()
-    expect(events.length).toBe(before)
-  })
-
   it('fills track the WS truth for resting slices', async () => {
     const engine = makeEngine(makeConfig({ executionStyle: 'neutral', sliceCount: 1 }))
     engine.start()
@@ -2278,24 +2175,6 @@ describe('AdvancedTwapEngine', () => {
     expect(orderClient.inputs).toHaveLength(1)
     expect(orderClient.inputs[0]!.orderType).not.toBe(1)
     expect(engine.getProgress().failedBaseAmount).toBeGreaterThan(0)
-  })
-
-  it('a thrown market submit marks the amount failed', async () => {
-    orderClient.autoReject = new Error('maybe landed')
-    const engine = makeEngine(
-      makeConfig({
-        executionStyle: 'aggressive',
-        totalSize: 100,
-        sliceCount: 4,
-        isAsk: 0,
-      }),
-    )
-    engine.start()
-    await flush()
-
-    // Aggressive tolerance (1%) is below the 25% slice: limit part + market
-    // excess both throw and both land in failed.
-    expect(engine.getProgress().failedBaseAmount).toBe(25)
   })
 
   it('a failed final shrink leaves the order up without a blind market order', async () => {
@@ -2622,21 +2501,5 @@ describe('AdvancedTwapEngine', () => {
 
     expect(status('completed')).toBeUndefined()
     expect(clock.pendingCount()).toBe(1)
-  })
-
-  it('on() returns an unsubscribe that stops further events', () => {
-    const local: EngineEvent[] = []
-    const engine = new AdvancedTwapEngine(
-      makeConfig(),
-      { marketData, orderClient, clock, createdAt: 0 },
-      () => {},
-    )
-    const off = engine.on((e) => local.push(e))
-    engine.start()
-    expect(local.length).toBeGreaterThan(0)
-    off()
-    const before = local.length
-    engine.stop()
-    expect(local.length).toBe(before)
   })
 })

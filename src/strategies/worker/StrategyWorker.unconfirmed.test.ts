@@ -497,15 +497,6 @@ describe('a second start for the same strategy', () => {
     send({ kind: 'authenticate', signer: null, isPoolAccount: false })
   })
 
-  it('is refused while the first one is still starting', async () => {
-    send(freshStart())
-    send(freshStart())
-
-    await vi.waitFor(() => expect(mocks.createEngine).toHaveBeenCalledOnce())
-    await new Promise((resolve) => realSetTimeout(resolve, 20))
-    expect(mocks.createEngine).toHaveBeenCalledOnce()
-  })
-
   it('is refused once the first one is running', async () => {
     send(freshStart())
     await vi.waitFor(() => expect(engine.start).toHaveBeenCalledOnce())

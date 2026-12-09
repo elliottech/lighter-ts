@@ -29,21 +29,21 @@ afterEach(() => {
 })
 
 describe('env predicates', () => {
-  it.each<Env>(['mainnet', 'robinhood-mainnet', 'robinhood-testnet'])(
-    'defaults to Schnorr on %s',
+  it.each<Env>(['robinhood-mainnet', 'robinhood-testnet'])('defaults to Schnorr on %s', (env) => {
+    initEnv(env)
+    expect(DEFAULT_API_KEY_TYPE).toBe(ApiKeyKeyTypeEnum.Schnorr)
+  })
+
+  it.each<Env>(['local', 'staging', 'testnet', 'devnet', 'mainnet'])(
+    'defaults to ECDSA on %s',
     (env) => {
       initEnv(env)
-      expect(DEFAULT_API_KEY_TYPE).toBe(ApiKeyKeyTypeEnum.Schnorr)
+      expect(DEFAULT_API_KEY_TYPE).toBe(ApiKeyKeyTypeEnum.ECDSA)
     },
   )
 
-  it.each<Env>(['local', 'staging', 'testnet', 'devnet'])('defaults to ECDSA on %s', (env) => {
-    initEnv(env)
-    expect(DEFAULT_API_KEY_TYPE).toBe(ApiKeyKeyTypeEnum.ECDSA)
-  })
-
-  it('offers ECDSA API keys everywhere except Robinhood and mainnet', () => {
-    expect(across(isECDSAApiKeyEnabled)).toEqual([false, false, false, true, true])
+  it('offers ECDSA API keys everywhere except Robinhood', () => {
+    expect(across(isECDSAApiKeyEnabled)).toEqual([false, false, true, true, true])
   })
 
   it('treats robinhood-mainnet and robinhood-testnet as Robinhood', () => {
@@ -72,18 +72,18 @@ describe('behavior predicates', () => {
 
   it('reads the instance keys for the maintenance timer', () => {
     expect(ENVS.map((env) => getMaintenanceKeysOf(env).timer)).toEqual([
-      'rh_maintenance_timer',
+      'rh_mainnet_maintenance_timer',
       'rh_testnet_maintenance_timer',
-      'maintenance_timer',
+      'mainnet_maintenance_timer',
       'testnet_maintenance_timer',
-      'test_maintenance_timer',
+      'staging_maintenance_timer',
     ])
   })
 
   it('derives the keys of any other instance from its env name, never Lighter ones', () => {
     expect(getMaintenanceKeysOf('acme-mainnet' as Env)).toEqual({
-      timer: 'acme_maintenance_timer',
-      body: 'acme_maintenance_scheduled_body',
+      timer: 'acme_mainnet_maintenance_timer',
+      body: 'acme_mainnet_maintenance_scheduled_body',
     })
     expect(getMaintenanceKeysOf('acme-testnet' as Env)).toEqual({
       timer: 'acme_testnet_maintenance_timer',

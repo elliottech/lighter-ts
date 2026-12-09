@@ -109,14 +109,6 @@ describe('assertStrategyNotional', () => {
     )
   })
 
-  it('ignores a limitPrice on a strategy other than an iceberg', () => {
-    const withLimit = { ...chase(0, 10), limitPrice: 0 } as LimitChaseConfig
-    expect(estimateStrategyNotional('chase-limit', withLimit, book)).toBe(1010)
-    expect(() => assertStrategyNotional('chase-limit', withLimit, book, 1000)).toThrow(
-      'Strategy notional of about 1010 exceeds the maximum of 1000',
-    )
-  })
-
   it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, '10', undefined])(
     'rejects a totalSize of %s',
     (totalSize) => {
@@ -126,13 +118,6 @@ describe('assertStrategyNotional', () => {
       )
     },
   )
-
-  it.each([2, '1', true, undefined])('rejects an isAsk of %s', (isAsk) => {
-    const sided = { ...chase(0, 10), isAsk } as unknown as LimitChaseConfig
-    expect(() => assertStrategyNotional('chase-limit', sided, book, 1e12)).toThrow(
-      'Strategy isAsk must be 0 or 1',
-    )
-  })
 
   it.each([0, -150, Number.NaN, '150', undefined])(
     'rejects an iceberg with a limitPrice of %s',

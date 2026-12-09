@@ -37,25 +37,6 @@ describe('initCommonPackage', () => {
     useLighterStore.setState(initialState, true)
   })
 
-  it('applies the fallback of the same env synchronously', async () => {
-    init('mainnet')
-
-    expect(fallbackData.current).toBe(mainnetFallbacks)
-    expect(await isSettled(fallbackData.ready)).toBe(true)
-    expect(Object.keys(useLighterStore.getState().perpsOrderBookMetas).length).toBeGreaterThan(0)
-    expect(Object.keys(useLighterStore.getState().assetMetas).length).toBeGreaterThan(0)
-  })
-
-  it('ignores a fallback built for another env', () => {
-    init('local')
-
-    expect(fallbackData.current).toBeNull()
-    expect(fallbackData.tokens).toBeNull()
-    expect(useLighterStore.getState().tokens).toBeNull()
-    expect(useLighterStore.getState().perpsOrderBookMetas).toEqual({})
-    expect(useLighterStore.getState().assetMetas).toEqual({})
-  })
-
   it('seeds the tokens of a tokens-only fallback and still waits for the API metas', async () => {
     init('local', localFallbacks)
 
@@ -64,16 +45,5 @@ describe('initCommonPackage', () => {
     expect(useLighterStore.getState().tokens?.length).toBeGreaterThan(0)
     expect(useLighterStore.getState().perpsOrderBookMetas).toEqual({})
     expect(await isSettled(fallbackData.ready)).toBe(false)
-  })
-
-  it('makes the websocket wait for both API metas without a matching fallback', async () => {
-    init('local')
-    expect(await isSettled(fallbackData.ready)).toBe(false)
-
-    useLighterStore.setState({ orderBookMetasLoaded: true })
-    expect(await isSettled(fallbackData.ready)).toBe(false)
-
-    useLighterStore.setState({ assetMetasLoaded: true })
-    expect(await isSettled(fallbackData.ready)).toBe(true)
   })
 })

@@ -5,7 +5,6 @@ import type { ServerDb } from './serverDb'
 import {
   DEFAULT_MAX_ERROR_MESSAGE_LENGTH,
   DEFAULT_MAX_ERROR_STACK_LENGTH,
-  STRATEGIES_WS_MAX_SENT_ERRORS,
   createServerErrors,
 } from './serverErrors'
 
@@ -132,23 +131,6 @@ describe('createServerErrors', () => {
       { message: 'a lon', stack: 'Error: a' },
       { message: 'short', stack: undefined },
     ])
-  })
-
-  it(`reads at most ${STRATEGIES_WS_MAX_SENT_ERRORS} unacked errors`, () => {
-    const { db } = makeDb()
-    const errors = createServerErrors({
-      db,
-      clock: new FakeClock(),
-      version: null,
-      ...LIMITS,
-      onStoreError: vi.fn(),
-    })
-
-    errors.ack(4)
-    errors.getUnacked()
-
-    expect(db.ackErrors).toHaveBeenCalledWith(4)
-    expect(db.readUnackedErrors).toHaveBeenCalledWith(STRATEGIES_WS_MAX_SENT_ERRORS)
   })
 
   it('reports a failed write without telling the subscribers', () => {

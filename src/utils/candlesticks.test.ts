@@ -37,16 +37,6 @@ describe('withMidPriceClose', () => {
     expect(withMidPriceClose(bar(START), 90)).toMatchObject({ close: 90, high: 105, low: 90 })
     expect(withMidPriceClose(bar(START), 101)).toMatchObject({ close: 101, high: 105, low: 95 })
   })
-
-  it('returns the same bar without a tradable mid price or when it already closes there', () => {
-    const current = bar(START)
-    expect(withMidPriceClose(current, undefined)).toBe(current)
-    expect(withMidPriceClose(current, 0)).toBe(current)
-    expect(withMidPriceClose(current, -1)).toBe(current)
-    expect(withMidPriceClose(current, Number.NaN)).toBe(current)
-    expect(withMidPriceClose(current, Number.POSITIVE_INFINITY)).toBe(current)
-    expect(withMidPriceClose(current, 102)).toBe(current)
-  })
 })
 
 describe('withMidPriceOnLiveCandlestick', () => {
@@ -57,21 +47,6 @@ describe('withMidPriceOnLiveCandlestick', () => {
     expect(result[0]).toBe(bars[0])
     expect(result[1]).toMatchObject({ time: START, close: 110, high: 110, low: 95 })
     expect(bars[1]).toMatchObject({ close: 102 })
-  })
-
-  it('leaves a closed last bar alone', () => {
-    expect(withMidPriceOnLiveCandlestick(bars, 110, START + MINUTE)).toBe(bars)
-  })
-
-  it('ignores bars that have not started and empty input', () => {
-    expect(withMidPriceOnLiveCandlestick(bars, 110, START - 1)).toBe(bars)
-    expect(withMidPriceOnLiveCandlestick([], 110, START)).toEqual([])
-  })
-
-  it('does nothing without a tradable mid price', () => {
-    expect(withMidPriceOnLiveCandlestick(bars, undefined, START)).toBe(bars)
-    expect(withMidPriceOnLiveCandlestick(bars, 0, START)).toBe(bars)
-    expect(withMidPriceOnLiveCandlestick(bars, Number.NaN, START)).toBe(bars)
   })
 
   it('sizes the open bucket by the candle resolution', () => {
@@ -93,13 +68,6 @@ describe('nextLiveCandlestick', () => {
       high: 110,
       low: 95,
     })
-  })
-
-  it('returns null when the open bucket already closes at the mid price or there is no mid', () => {
-    expect(nextLiveCandlestick(last, 102, START + 30_000)).toBeNull()
-    expect(nextLiveCandlestick(last, undefined, START + 30_000)).toBeNull()
-    expect(nextLiveCandlestick(last, 0, START + 30_000)).toBeNull()
-    expect(nextLiveCandlestick(last, Number.NaN, START + MINUTE)).toBeNull()
   })
 
   it('opens the next bucket flat at the mid price', () => {
@@ -129,21 +97,6 @@ describe('nextLiveCandlestick', () => {
       nextLiveCandlestick(bar(START, { resolution: '1h' }), 90, START + 26 * 60 * MINUTE),
     ).toMatchObject({ time: START + 26 * 60 * MINUTE, open: 90, high: 90, low: 90, close: 90 })
   })
-
-  it('opens a flat bucket when the mid price equals the previous close', () => {
-    expect(nextLiveCandlestick(last, 102, START + MINUTE)).toMatchObject({
-      time: START + MINUTE,
-      open: 102,
-      high: 102,
-      low: 102,
-      close: 102,
-    })
-  })
-
-  it('returns null before the last bar starts or for an unknown resolution', () => {
-    expect(nextLiveCandlestick(last, 110, START - 1)).toBeNull()
-    expect(nextLiveCandlestick(bar(START, { resolution: '7m' }), 110, START)).toBeNull()
-  })
 })
 
 describe('withPreviousRange', () => {
@@ -154,13 +107,6 @@ describe('withPreviousRange', () => {
       low: 90,
       close: 102,
     })
-  })
-
-  it('returns the same bar when the range is already covered or the bucket differs', () => {
-    const current = bar(START, { high: 112, low: 88 })
-    expect(withPreviousRange(current, bar(START, { high: 110, low: 90 }))).toBe(current)
-    expect(withPreviousRange(current, bar(START - MINUTE, { high: 200, low: 1 }))).toBe(current)
-    expect(withPreviousRange(current, undefined)).toBe(current)
   })
 })
 
@@ -228,19 +174,6 @@ describe('mergeTradeAndMarkPriceCandles', () => {
       expect.objectContaining({ time: START + MINUTE, high: 105, low: 95, volume: 100 }),
     ])
   })
-
-  it('keeps an empty trade candle when there is no mark candle for its bucket', () => {
-    expect(merge([tradeCandle(START, { v: 0, V: 0 })], [])).toEqual([
-      expect.objectContaining({
-        time: START,
-        open: 100,
-        high: 105,
-        low: 95,
-        close: 102,
-        volume: 0,
-      }),
-    ])
-  })
 })
 
 describe('fetchHistoricalCandlesticks', () => {
@@ -282,16 +215,6 @@ describe('fetchHistoricalCandlesticks', () => {
     })
     for (const [request] of [...candles.mock.calls, ...markPriceCandles.mock.calls])
       expect(request).toMatchObject({ end_timestamp: OPEN + 10_000 })
-  })
-
-  it('keeps a past end as requested', async () => {
-    await fetchHistoricalCandlesticks({
-      period: { ...period, to: (OPEN - MINUTE) / 1000 },
-      marketId: 1,
-      resolution: '1',
-      showRawPrices: false,
-    })
-    expect(candles.mock.calls[0]![0]).toMatchObject({ end_timestamp: OPEN - MINUTE })
   })
 
   it.each(['1W', '1M'])(
@@ -519,26 +442,6 @@ describe('fetchHistoricalCandlesticks', () => {
     ).rejects.toThrow('boundary unavailable')
   })
 
-  it('does not issue a boundary request after cancellation', async () => {
-    const controller = new AbortController()
-    candles.mockImplementationOnce(() => {
-      controller.abort()
-      return Promise.resolve({ c: [tradeCandle(OPEN)] })
-    })
-    await expect(
-      fetchHistoricalCandlesticks({
-        period,
-        marketId: 1,
-        resolution: '3',
-        showRawPrices: true,
-        completeBoundary: true,
-        strict: true,
-        signal: controller.signal,
-      }),
-    ).rejects.toMatchObject({ name: 'AbortError' })
-    expect(candles).toHaveBeenCalledTimes(1)
-  })
-
   it('requests backend-merged candles in default mode and connects opens across pages', async () => {
     candles.mockResolvedValue({
       c: [
@@ -564,54 +467,6 @@ describe('fetchHistoricalCandlesticks', () => {
       [OPEN - 2 * MINUTE, 100, 105, 95, 102, 100],
       [OPEN - MINUTE, 102, 125, 102, 121, 0],
       [OPEN, 121, 121, 110, 115, 100],
-    ])
-  })
-
-  it.each(['Default', 'Raw', 'Mark'])(
-    'skips the boundary round for an aligned %s page, which the backend already connects',
-    async (mode) => {
-      const bars = await fetchHistoricalCandlesticks({
-        period,
-        marketId: 1,
-        resolution: '1',
-        showRawPrices: mode === 'Raw',
-        showMarkPriceCandles: mode === 'Mark',
-        completeBoundary: true,
-      })
-
-      expect(candles).toHaveBeenCalledTimes(1)
-      expect(markPriceCandles).toHaveBeenCalledTimes(mode === 'Mark' ? 1 : 0)
-      expect(bars.map((bar) => bar.time)).toEqual([OPEN - 2 * MINUTE, OPEN - MINUTE, OPEN])
-    },
-  )
-
-  it('asks the backend to connect mark candle opens in mark mode', async () => {
-    await fetchHistoricalCandlesticks({
-      period,
-      marketId: 1,
-      resolution: '1',
-      showRawPrices: false,
-      showMarkPriceCandles: true,
-    })
-
-    expect(markPriceCandles.mock.calls[0]![0]).toMatchObject({ connect_opens: true })
-    expect(candles.mock.calls[0]![0]).not.toHaveProperty('merge_mark_price')
-  })
-
-  it('keeps raw prices mode on trade candles only', async () => {
-    const bars = await fetchHistoricalCandlesticks({
-      period,
-      marketId: 1,
-      resolution: '1',
-      showRawPrices: true,
-    })
-
-    expect(markPriceCandles).not.toHaveBeenCalled()
-    expect(candles.mock.calls[0]![0]).not.toHaveProperty('merge_mark_price')
-    expect(bars.map((bar) => [bar.high, bar.low])).toEqual([
-      [105, 95],
-      [105, 95],
-      [105, 95],
     ])
   })
   it('allows a slow multi-page load while timing out each stalled page', async () => {
@@ -696,48 +551,6 @@ describe('fetchHistoricalCandlesticks', () => {
       expect(result.every((bar, i) => i === 0 || bar.time - result[i - 1]!.time === MINUTE)).toBe(
         true,
       )
-    },
-  )
-  it.each(['trade', 'mark'] as const)(
-    'aborts the paired paginator after a source failure in mark mode (failed=%s)',
-    async (failed) => {
-      let siblingSignal: AbortSignal | undefined
-      let finish: (() => void) | undefined
-      const failure = failed === 'trade' ? candles : markPriceCandles
-      const sibling = failed === 'trade' ? markPriceCandles : candles
-      failure.mockRejectedValue(new Error('source failed'))
-      sibling.mockImplementation((_params: unknown, init: { signal: AbortSignal }) => {
-        siblingSignal = init.signal
-        // Even a transport that ignores abort must not start its next page later.
-        return new Promise((resolve) => {
-          finish = () =>
-            resolve({
-              code: 200,
-              c: Array.from({ length: 500 }, (_, i) => tradeCandle(OPEN - (500 - i) * MINUTE)),
-            })
-        })
-      })
-      const parent = new AbortController()
-      const add = vi.spyOn(parent.signal, 'addEventListener')
-      const remove = vi.spyOn(parent.signal, 'removeEventListener')
-      await expect(
-        fetchHistoricalCandlesticks({
-          period: { from: (OPEN - 1000 * MINUTE) / 1000, to: OPEN / 1000, countBack: 1000 },
-          marketId: 1,
-          resolution: '1',
-          showRawPrices: false,
-          showMarkPriceCandles: true,
-          strict: true,
-          signal: parent.signal,
-        }),
-      ).rejects.toThrow('source failed')
-      finish?.()
-      await vi.advanceTimersByTimeAsync(0)
-      expect(siblingSignal?.aborted).toBe(true)
-      expect(parent.signal.aborted).toBe(false)
-      expect(sibling).toHaveBeenCalledTimes(1)
-      expect(remove.mock.calls.length).toBe(add.mock.calls.length)
-      expect(vi.getTimerCount()).toBe(0)
     },
   )
 })

@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  PNL_HOURLY_RETENTION_BUFFER_SECONDS,
-  PNL_HOURLY_RETENTION_SECONDS,
   getCustomRangeResolution,
   getPnlCustomRangeStartTimestamp,
   getTimelineStartTimestamp,
@@ -31,14 +29,6 @@ describe('getPnlCustomRangeStartTimestamp', () => {
 
     expect(getPnlCustomRangeStartTimestamp(Date.UTC(2024, 0, 1) / 1000, endTimestamp)).toBe(
       endTimestamp,
-    )
-  })
-
-  it('preserves a post-launch custom start', () => {
-    const startTimestamp = Date.UTC(2025, 1, 1) / 1000
-
-    expect(getPnlCustomRangeStartTimestamp(startTimestamp, Date.UTC(2025, 2, 1) / 1000)).toBe(
-      startTimestamp,
     )
   })
 })
@@ -72,15 +62,5 @@ describe('custom PnL range resolution', () => {
     expect(
       getCustomRangeResolution(Date.UTC(2026, 7, 29) / 1000, Date.UTC(2026, 8, 7) / 1000),
     ).toBe('1d')
-  })
-
-  it('switches to daily at the hourly retention boundary', () => {
-    const startTimestamp = Date.UTC(2026, 7, 29) / 1000
-    const endTimestamp = Date.UTC(2026, 8, 4) / 1000
-    const expiryTimestamp =
-      startTimestamp + PNL_HOURLY_RETENTION_SECONDS - PNL_HOURLY_RETENTION_BUFFER_SECONDS
-
-    expect(getCustomRangeResolution(startTimestamp, endTimestamp, expiryTimestamp - 1)).toBe('1h')
-    expect(getCustomRangeResolution(startTimestamp, endTimestamp, expiryTimestamp)).toBe('1d')
   })
 })

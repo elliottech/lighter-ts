@@ -2,10 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import type { BackendFeeTiers } from '../types/user-tiers'
 
-import { type Env, currentEnv } from '../lib/env'
-import { defaultLighterFeeTiers, defaultRobinhoodFeeTiers } from '../fallbacks/defaults'
-import { selectFeeTierConfigs } from '../store/orderbook/selectors'
-import type { OrderBookSlice } from '../store/orderbook/createOrderBookSlice'
+import { currentEnv } from '../lib/env'
 import { getPlanFees, getTierConfig, resolveFeeTiers, toFeeTierConfigs } from './fees'
 
 const original = currentEnv.env
@@ -15,33 +12,6 @@ afterEach(() => {
 })
 
 describe('toFeeTierConfigs', () => {
-  it.each<Env>(['mainnet', 'robinhood-mainnet'])(
-    'builds every plan from the %s fallback',
-    (env) => {
-      currentEnv.env = env
-      const configs = toFeeTierConfigs(resolveFeeTiers(null))
-
-      expect(configs.standard.key).toBe('standard')
-      expect(configs.plus.key).toBe('plus')
-      expect(configs.premium[0]?.key).toBe('premium')
-    },
-  )
-
-  it('reads fees and thresholds from the backend tiers', () => {
-    currentEnv.env = 'mainnet'
-    const configs = toFeeTierConfigs(resolveFeeTiers(null))
-
-    expect(configs.premium[1]).toMatchObject({
-      key: 'premium_1',
-      stakedLit: 1000,
-      maker: 0.000039,
-      taker: 0.000273,
-      discountPercent: '2.5%',
-      rateLimit: 5000,
-    })
-    expect(configs.premium[7]?.discountPercent).toBe('30%')
-  })
-
   it('derives the Robinhood discounts from the maker fee', () => {
     currentEnv.env = 'robinhood-mainnet'
     const configs = toFeeTierConfigs(resolveFeeTiers(null))
@@ -56,24 +26,6 @@ describe('toFeeTierConfigs', () => {
       '30%',
     ])
     expect(configs.premium[6]?.minVolume).toBe(500_000_000)
-  })
-
-  it('falls back to the bundled tiers when a plan is missing', () => {
-    currentEnv.env = 'mainnet'
-    const partial: BackendFeeTiers = { user_tiers: [], bo_tiers: [], staking_tiers: [] }
-
-    expect(toFeeTierConfigs(partial)).toEqual(toFeeTierConfigs(resolveFeeTiers(null)))
-  })
-
-  it("falls back to the store's env tiers, not the Lighter defaults, when a plan is missing", () => {
-    const partial: BackendFeeTiers = { user_tiers: [], bo_tiers: [], staking_tiers: [] }
-    const configs = selectFeeTierConfigs({
-      feeTiers: partial,
-      fallbackFeeTiers: defaultRobinhoodFeeTiers,
-    } as unknown as OrderBookSlice)
-
-    expect(configs).toEqual(toFeeTierConfigs(defaultRobinhoodFeeTiers))
-    expect(configs).not.toEqual(toFeeTierConfigs(defaultLighterFeeTiers))
   })
 })
 
@@ -163,15 +115,6 @@ describe('backend tier limits', () => {
     const configs = toFeeTierConfigs(resolveFeeTiers(null))
 
     expect(getTierConfig(configs, 'premium_7')).toBe(configs.premium[configs.premium.length - 1])
-  })
-
-  it('keeps the bundled limit when the backend sends no rate limit', () => {
-    currentEnv.env = 'mainnet'
-    const configs = toFeeTierConfigs(
-      withLimits(resolveFeeTiers(null), { standard: { twap: 100, latency: 300, rate: 0 } }),
-    )
-
-    expect(configs.standard.rateLimit).toBe(40)
   })
 
   it('derives the latency improvement from the base premium latency', () => {

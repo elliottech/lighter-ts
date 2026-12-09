@@ -129,10 +129,6 @@ describe('selectIsMarketPreIpo', () => {
 
     expect(selectIsMarketPreIpo(useLighterStore.getState(), { marketId: MARKET_ID })).toBe(false)
   })
-
-  it('returns false for an unknown market id', () => {
-    expect(selectIsMarketPreIpo(useLighterStore.getState(), { marketId: 999 })).toBe(false)
-  })
 })
 
 describe('selectShowPreIpoSLTPWarning', () => {

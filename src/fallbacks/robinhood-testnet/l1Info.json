@@ -12,19 +12,19 @@
   "contract_addresses": [
     {
       "name": "ZkLighterContract",
-      "address": "0xc897A94bE0f1594E05Da9Ea68C35C9D5d3aCb693"
+      "address": "0x8C2bf1666A9C37534Bd55ce72786d41EB56063F0"
     },
     {
       "name": "USDCContract",
-      "address": "0xFA9f8a9bF4Ae4619e2B8e4683CdFC58EFeA46294"
+      "address": "0x126fdD5F717153E8cE2aee4c144DaF63a46054CC"
     },
     {
       "name": "GovernanceContract",
-      "address": "0x0a601b633bD810D65012E58B1A73EA392d9622c6"
+      "address": "0x1A72d3dc0DB6F02Da4ac867C59C255075cF22500"
     },
     {
       "name": "FaucetContract",
-      "address": "0x186be31aB8bfE2e25B7E52437B7BF46d9D3a53d9"
+      "address": "0xc9717F4F7a4F99982B98049eB233Ab50A5C1ff9A"
     }
   ],
   "latest_l1_generic_block": 0,
