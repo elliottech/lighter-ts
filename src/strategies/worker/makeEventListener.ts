@@ -10,6 +10,7 @@ export const makeEventListener =
     strategyId: string,
     getEngines: () => Map<string, StrategyEngine>,
     post: (message: WorkerToMain) => void,
+    onEnded?: () => void,
   ): EngineEventListener =>
   (event) => {
     const store = useStrategyStore.getState()
@@ -24,6 +25,7 @@ export const makeEventListener =
         })
         if (event.status === 'completed' || event.status === 'aborted') {
           getEngines().delete(strategyId)
+          onEnded?.()
           scheduleWorkerIdleCheck()
         }
         // Main shows the end notification and tracks the outcome from it.

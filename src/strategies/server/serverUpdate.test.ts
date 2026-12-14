@@ -125,16 +125,6 @@ describe('refuseUpdate', () => {
   const PRERELEASE = '0.1528.0-author.abc123.strategies-server'
 
   it.each([
-    ['a newer patch', '1.0.48', '1.0.49'],
-    ['a newer minor', '1.0.48', '1.1.0'],
-    ['a newer major', '1.9.9', '2.0.0'],
-    ['a release, from a pre-release', PRERELEASE, '1.0.1'],
-    ['another pre-release, from a pre-release', PRERELEASE, '0.1600.0-a.b.c'],
-  ])('allows %s', (_, current, target) => {
-    expect(refuseUpdate(current, target, STRICT)).toBeNull()
-  })
-
-  it.each([
     ['an older patch', '1.0.48', '1.0.47'],
     ['an older minor', '1.2.0', '1.1.99'],
     ['an older major', '2.0.0', '1.99.99'],

@@ -4,6 +4,7 @@ import { createServer as createHttpsServer } from 'node:https'
 import { type AddressInfo, type Socket } from 'node:net'
 import { type WebSocket, WebSocketServer } from 'ws'
 import type { Clock, StrategyRecord } from '../engine/types'
+import { isECDSAApiKeyAddressOf } from '../../utils/apiKeyAddress'
 import type { MainToWorker } from '../worker/protocol'
 import type { ApiPublicKey } from './backendApiKey'
 import type { UnackedErrors } from './serverDb'
@@ -144,6 +145,16 @@ const FETCHED_KEY_COMMANDS: ReadonlySet<string> = new Set<StrategiesServerComman
 
 const isSameKey = (a: ApiPublicKey | null, b: ApiPublicKey | null) =>
   a?.keyType === b?.keyType && a?.publicKey === b?.publicKey
+
+const ECDSA_KEY_TYPE = 1
+
+// `/apikeys` lists an ECDSA key as its address, so the frame names the key that hashes to it.
+const keyToVerify = (listed: ApiPublicKey, framePublicKey: string | undefined): ApiPublicKey =>
+  listed.keyType === ECDSA_KEY_TYPE &&
+  framePublicKey !== undefined &&
+  isECDSAApiKeyAddressOf(listed.publicKey, framePublicKey)
+    ? { keyType: listed.keyType, publicKey: framePublicKey }
+    : listed
 
 const parseFrame = (data: unknown): StrategiesServerClientFrame | null => {
   try {
@@ -518,10 +529,18 @@ export const createStrategiesWsServer = ({
   }
 
   const isSignedWith = async (
-    { accountIndex, apiKeyIndex, payload, signature }: StrategiesServerClientFrame,
+    {
+      accountIndex,
+      apiKeyIndex,
+      publicKey: framePublicKey,
+      payload,
+      signature,
+    }: StrategiesServerClientFrame,
     publicKey: ApiPublicKey | null,
   ) => {
-    const signed = publicKey !== null && (await verifySignature(publicKey, payload, signature))
+    const signed =
+      publicKey !== null &&
+      (await verifySignature(keyToVerify(publicKey, framePublicKey), payload, signature))
     const start = keyFetchStarts.get(`${accountIndex}:${apiKeyIndex}`)
     if (signed && start) start.unverified = 0
     return signed

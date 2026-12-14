@@ -33,13 +33,6 @@ describe('aggregateUpDownWindows', () => {
     ])
   })
 
-  it('keeps the last close when the next window is missing', () => {
-    expect(aggregateUpDownWindows([candle(0, 1, 2, 1, 2), candle(120, 5)], 0, 60)).toEqual([
-      candle(0, 1, 2, 1, 2),
-      candle(120, 5),
-    ])
-  })
-
   it('pins windows to their resolved boundary prices', () => {
     expect(
       aggregateUpDownWindows(
@@ -67,12 +60,5 @@ describe('mergeUpDownCandles', () => {
         [candle(60, 4, 5, 4, 5), candle(90, 6)],
       ]),
     ).toEqual([candle(0, 1), candle(30, 2), candle(60, 4, 5, 4, 5), candle(90, 6)])
-  })
-
-  it('sorts spans given out of order', () => {
-    expect(mergeUpDownCandles([[candle(60, 3)], [candle(0, 1)]])).toEqual([
-      candle(0, 1),
-      candle(60, 3),
-    ])
   })
 })

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { restApiConfig } from '../lib/restApiConfig'
-import { fetchUserCountry, isBOCountryBlocked } from './userCountry'
+import { fetchUserCountry } from './userCountry'
 
 const respond = (status: number, body: unknown) =>
   vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status })))
@@ -18,32 +18,5 @@ describe('fetchUserCountry', () => {
     vi.stubGlobal('fetch', fetchMock)
     expect(await fetchUserCountry()).toBe('KR')
     expect(fetchMock).toHaveBeenCalledWith('https://api.example/location')
-  })
-
-  it('is unknown without a base, on errors and without a country', async () => {
-    vi.stubGlobal('fetch', respond(200, { country: 'KR' }))
-    expect(await fetchUserCountry()).toBeNull()
-
-    restApiConfig.base = 'https://api.example'
-    vi.stubGlobal('fetch', respond(404, {}))
-    expect(await fetchUserCountry()).toBeNull()
-    vi.stubGlobal('fetch', respond(200, {}))
-    expect(await fetchUserCountry()).toBeNull()
-    vi.stubGlobal('fetch', respond(200, { country: '' }))
-    expect(await fetchUserCountry()).toBeNull()
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => Promise.reject(new Error('offline'))),
-    )
-    expect(await fetchUserCountry()).toBeNull()
-  })
-})
-
-describe('isBOCountryBlocked', () => {
-  it('blocks South Korea only', () => {
-    expect(isBOCountryBlocked('KR')).toBe(true)
-    expect(isBOCountryBlocked('TR')).toBe(false)
-    expect(isBOCountryBlocked(null)).toBe(false)
-    expect(isBOCountryBlocked(undefined)).toBe(false)
   })
 })

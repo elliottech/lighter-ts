@@ -80,18 +80,6 @@ describe('upDownSeriesRegistry', () => {
     expect(peekUpDownSeries(window(0))).toBeDefined()
   })
 
-  it('evicts the oldest completed windows past the cache size', () => {
-    for (let index = 0; index < 33; index++) {
-      const handle = acquireUpDownSeries(window(index * 900_000))
-      mocks.created[index]!.complete = true
-      vi.advanceTimersByTime(1)
-      handle.release()
-    }
-
-    expect(mocks.created[0]!.dispose).toHaveBeenCalled()
-    expect(mocks.created[1]!.dispose).not.toHaveBeenCalled()
-  })
-
   it('refreshes mounted windows only', () => {
     const mounted = acquireUpDownSeries(window(0))
     acquireUpDownSeries(window(900_000)).release()

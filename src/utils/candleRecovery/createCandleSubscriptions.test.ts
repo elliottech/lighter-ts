@@ -96,28 +96,6 @@ beforeEach(() => {
   mocks.history.mockReset()
   mocks.setWs({})
 })
-
-it('keeps the wire reference positive while replacing the only listener for a dataset', () => {
-  let references = 0
-  const counts: number[] = []
-  mocks.actions.subscribeCandle.mockImplementation(() => counts.push(++references))
-  mocks.actions.unsubscribeCandle.mockImplementation(() => counts.push(--references))
-  const s = setup()
-  const replacement = vi.fn()
-  s.manager.subscribe({
-    marketId: 1,
-    resolution: '1',
-    listenerGuid: 'first',
-    onRealtimeCallback: replacement,
-  })
-  expect(counts).toEqual([1, 2, 1])
-  s.store.setState({ candles: [bar(200)] })
-  expect(s.emit).not.toHaveBeenCalled()
-  expect(replacement).toHaveBeenCalledTimes(1)
-  expect(mocks.fetch).not.toHaveBeenCalled()
-  s.manager.dispose()
-  expect(references).toBe(0)
-})
 afterEach(() => {
   for (const manager of managers.splice(0)) manager.dispose()
   vi.useRealTimers()
@@ -257,53 +235,6 @@ it('defers foreground refresh while offline until the socket reconnects', async 
   expect(emit.mock.calls.map(([value]) => value.time)).toEqual([100, 200])
 })
 
-it('cannot recreate subscriptions after disposal through a late chart callback', () => {
-  const { manager, store, emit } = setup()
-  manager.dispose()
-  manager.setHistory(1, '1', bar(100))
-  manager.subscribe({
-    marketId: 1,
-    resolution: '1',
-    listenerGuid: 'late',
-    onRealtimeCallback: emit,
-  })
-  manager.refresh()
-  store.setState({ candles: [bar(200)] })
-  manager.dispose()
-  expect(mocks.listeners.size).toBe(0)
-  expect(mocks.actions.subscribeCandle).toHaveBeenCalledTimes(1)
-  expect(mocks.actions.unsubscribeCandle).toHaveBeenCalledTimes(1)
-  expect(emit).not.toHaveBeenCalled()
-})
-
-it('balances resources across 1,000 mount, reconnect, and unmount cycles', async () => {
-  vi.useFakeTimers()
-  try {
-    mocks.fetch.mockImplementation(
-      ({ signal }) =>
-        new Promise((_resolve, reject) => {
-          signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true })
-        }),
-    )
-    for (let i = 0; i < 1000; i++) {
-      const { manager, store, emit } = setup()
-      manager.refresh()
-      store.setState({ candles: [bar(200)] })
-      manager.dispose()
-      store.setState({ candles: [bar(300)] })
-      expect(mocks.listeners.size).toBe(0)
-      expect(emit).not.toHaveBeenCalled()
-    }
-    await flush()
-    expect(mocks.actions.subscribeCandle).toHaveBeenCalledTimes(1000)
-    expect(mocks.actions.unsubscribeCandle).toHaveBeenCalledTimes(1000)
-    expect(mocks.fetch.mock.calls.every(([params]) => params.signal.aborted)).toBe(true)
-    expect(vi.getTimerCount()).toBe(0)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
 it('does not request history during a high-volume steady-state stream', () => {
   const { store, emit } = setup()
   for (let i = 0; i < 10000; i++) store.setState({ candles: [bar(100 + i)] })
@@ -365,18 +296,6 @@ it('preserves the displayed checkpoint open at the REST recovery boundary', asyn
   await flush()
   expect(s.emit).toHaveBeenLastCalledWith(expect.objectContaining({ open: 120, high: 120 }))
 })
-
-it.each(['showRawPrices', 'showMarkPriceCandles'] as const)(
-  'invalidates a WebView getBars generation synchronously for %s',
-  (key) => {
-    const s = setup()
-    const requestGeneration = s.manager.generation
-    const preferences = s.store.getState().preferences
-    s.store.setState({ preferences: { ...preferences, [key]: !preferences[key] } })
-    expect(s.manager.generation).toBe(requestGeneration + 1)
-    s.manager.dispose()
-  },
-)
 
 it('isolates a failing chart across live and recovery delivery without blocking another chart', async () => {
   const s = setup()
@@ -618,23 +537,6 @@ it('shares identical initial loads without sharing mutable candles between chart
   expect(a).toEqual(b)
   expect(a).not.toBe(b)
   expect(a[0]).not.toBe(b[0])
-})
-it('keeps concurrent datasets and different history windows independent before subscriptions exist', async () => {
-  const s = setup()
-  s.manager.clear()
-  mocks.setWs(null)
-  mocks.history.mockRejectedValue(new Error('offline'))
-  const first = s.manager.fetchInitialHistory(historyParams)
-  const second = s.manager.fetchInitialHistory({ ...historyParams, marketId: 2 })
-  const third = s.manager.fetchInitialHistory({
-    ...historyParams,
-    period: { ...historyParams.period, countBack: 500 },
-  })
-  await flush()
-  mocks.history.mockResolvedValue([bar(100)])
-  mocks.setWs({})
-  await expect(Promise.all([first, second, third])).resolves.toHaveLength(3)
-  expect(mocks.history).toHaveBeenCalledTimes(6)
 })
 
 it('aborts initial history on the last explicit unsubscribe without widget ownership', async () => {

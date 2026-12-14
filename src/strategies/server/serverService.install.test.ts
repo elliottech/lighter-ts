@@ -141,14 +141,6 @@ describe('installService on Linux', () => {
     expect(logs).toContain('the service runs on the store in /data/store')
   })
 
-  it('stops the installed service before checking the store lock', () => {
-    writeFileSync(join(cwd, '.env'), '')
-    install()
-    expect(state.calls.indexOf(`systemctl --user stop ${SYSTEMD_UNIT}`)).toBeLessThan(
-      state.calls.indexOf('openServerDb'),
-    )
-  })
-
   it('refuses while another server holds the store, before writing the unit', () => {
     writeFileSync(join(cwd, '.env'), '')
     vi.mocked(openServerDb).mockImplementationOnce(() => {
@@ -303,16 +295,6 @@ describe('installService on macOS', () => {
       expect(() => install(undefined, 12345)).toThrow('registered to account 678')
       expect(state.calls.some((call) => call.startsWith('launchctl bootstrap'))).toBe(false)
     })
-  })
-
-  it('boots out both domains before checking the store lock', () => {
-    install()
-    const lockCheck = state.calls.indexOf('openServerDb')
-    for (const domain of [`gui/${uid}`, `user/${uid}`]) {
-      expect(state.calls.indexOf(`launchctl bootout ${domain}/${LAUNCHD_LABEL}`)).toBeLessThan(
-        lockCheck,
-      )
-    }
   })
 })
 

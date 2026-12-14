@@ -19,7 +19,7 @@ const defaultApiKeyTypeByEnv: Partial<Record<Env, ApiKeyKeyTypeEnum>> = {
   staging: ApiKeyKeyTypeEnum.ECDSA,
   testnet: ApiKeyKeyTypeEnum.ECDSA,
   devnet: ApiKeyKeyTypeEnum.ECDSA,
-  mainnet: ApiKeyKeyTypeEnum.Schnorr,
+  mainnet: ApiKeyKeyTypeEnum.ECDSA,
   'robinhood-testnet': ApiKeyKeyTypeEnum.Schnorr,
   'robinhood-mainnet': ApiKeyKeyTypeEnum.Schnorr,
 }
@@ -49,7 +49,9 @@ export const isLivePointsEnabled = () => isRobinhoodEnv()
 
 export const isRobinhoodCopy = () => isRobinhoodEnv()
 
-export const isECDSAApiKeyEnabled = () => !isRobinhoodEnv() && !isMainnetEnv()
+export const isECDSAApiKeyEnabled = () =>
+  !isRobinhoodEnv() &&
+  (!isMainnetEnv() || defaultApiKeyTypeByEnv[currentEnv.env] === ApiKeyKeyTypeEnum.ECDSA)
 
 export const isExcludedAssetsFilterEnabled = () => !isRobinhoodEnv()
 
@@ -71,14 +73,12 @@ export const instanceKeyPrefixOf = (env: Env) => {
 }
 
 /**
- * Prefix of the locize keys an env reads its announcements, banners and maintenance from: an instance
- * mainnet reads its instance keys, every testnet its own `testnet_` keys and the rest `test_`.
+ * Prefix of the locize keys an env reads its announcements, banners and maintenance from: the env
+ * name, after the instance prefix for an instance (`mainnet_`, `staging_`, `rh_testnet_`).
  */
 export const envKeyPrefixOf = (env: Env) => {
-  const instancePrefix = instanceKeyPrefixOf(env)
-  if (isMainnetEnvValue(env)) return instancePrefix
-  if (instancePrefix || env === 'testnet') return `${instancePrefix}testnet_`
-  return 'test_'
+  const network = /(mainnet|testnet)$/.exec(env ?? '')?.[1] ?? env
+  return `${instanceKeyPrefixOf(env)}${network}_`
 }
 
 export const getEnvKeyPrefix = () => envKeyPrefixOf(currentEnv.env)

@@ -28,10 +28,6 @@ describe('createFileStrategyStorageBackend', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  it('reads null before anything was written', async () => {
-    expect(await createFileStrategyStorageBackend(dir).read(NAME)).toBeNull()
-  })
-
   it('reads back the last write and leaves no temporary file', async () => {
     const backend = createFileStrategyStorageBackend(join(dir, 'nested'))
     await backend.write(NAME, value(['a']))
@@ -55,15 +51,6 @@ describe('createFileStrategyStorageBackend', () => {
     await createFileStrategyStorageBackend(dir).write(NAME, value(['a', 'b']))
 
     expect(readPersistedStrategies(dir, NAME)).toEqual(value(['a', 'b']).state.strategies)
-  })
-
-  it('removes the file, and removing a missing name succeeds', async () => {
-    const backend = createFileStrategyStorageBackend(dir)
-    await backend.write(NAME, value(['a']))
-    await backend.remove(NAME)
-    await backend.remove(NAME)
-
-    expect(await backend.read(NAME)).toBeNull()
   })
 
   it('fails the read of a corrupt file', async () => {

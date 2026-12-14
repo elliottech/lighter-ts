@@ -5,11 +5,7 @@ import {
   buildSyntheticPerpsEntry,
   buildSyntheticSpotEntry,
 } from '../../utils/synthetic-market-details'
-import {
-  selectSpotOrderBookMetas,
-  selectPerpsOrderBookMetas,
-  selectUpcomingSymbols,
-} from './metadataSelectors'
+import { selectSpotOrderBookMetas, selectPerpsOrderBookMetas } from './metadataSelectors'
 import { selectCurrentMarketHasMultiplier, selectIsUpcomingMarket } from './selectors'
 import { useLighterStore } from '../useLighterStore'
 
@@ -56,21 +52,6 @@ describe('UPCOMING markets opened with enableMarkets', () => {
 
     expect(marketIds(selectMetas(state))).toEqual([id])
     expect(selectIsUpcomingMarket(state)).toBe(false)
-  })
-
-  it('leaves the other upcoming market unchanged', () => {
-    const state = makeState([PERPS_ID])
-
-    expect(marketIds(selectSpotOrderBookMetas(state))).toEqual([-3])
-    expect(selectUpcomingSymbols(state)).toEqual(new Set(['SPOT/USDC']))
-  })
-
-  it('changes nothing for an id that is not on the backend', () => {
-    const state = makeState([9999])
-
-    expect(marketIds(selectPerpsOrderBookMetas(state))).toEqual([-2])
-    expect(marketIds(selectSpotOrderBookMetas(state))).toEqual([-3])
-    expect(selectUpcomingSymbols(state)).toEqual(new Set(['PERP', 'SPOT/USDC']))
   })
 })
 

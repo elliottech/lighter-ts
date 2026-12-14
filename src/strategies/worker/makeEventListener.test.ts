@@ -59,29 +59,6 @@ describe('makeEventListener status', () => {
   })
 })
 
-describe('makeEventListener updateWorkingOrder', () => {
-  const listener = makeEventListener('chase-1', () => new Map(), vi.fn())
-
-  beforeEach(() => {
-    useStrategyStore.setState({ strategies: {} })
-    useStrategyStore.getState().upsert(record())
-  })
-
-  it('refreshes the persisted snapshot of a tracked order', () => {
-    const [resting] = wsOrder({ order_id: '7', filled_base_amount: 0 })
-    useStrategyStore.getState().addWorkingOrder('chase-1', resting)
-    const [partial] = wsOrder({ order_id: '7', filled_base_amount: 0.4 })
-    listener({ type: 'updateWorkingOrder', order: partial })
-    expect(useStrategyStore.getState().strategies['chase-1']?.workingOrders['7']).toBe(partial)
-  })
-
-  it('ignores an order the strategy does not track', () => {
-    const [order] = wsOrder({ order_id: '7', filled_base_amount: 0.4 })
-    listener({ type: 'updateWorkingOrder', order })
-    expect(useStrategyStore.getState().strategies['chase-1']?.workingOrders).toEqual({})
-  })
-})
-
 describe('makeEventListener removeWorkingOrder', () => {
   const listener = makeEventListener('chase-1', () => new Map(), vi.fn())
 

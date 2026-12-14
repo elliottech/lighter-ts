@@ -1,6 +1,6 @@
 import type { Clock } from '../engine/types'
 import type { StrategiesServerPlatform } from '../wsProtocol'
-import type { MaintenanceSchedule } from './maintenanceSchedule'
+import type { MaintenanceSchedule } from '../maintenanceSchedule'
 
 export const SCHEDULE_POLL_INTERVAL_MS = 5 * 60_000
 export const ANNOUNCED_SCHEDULE_POLL_INTERVAL_MS = 60_000

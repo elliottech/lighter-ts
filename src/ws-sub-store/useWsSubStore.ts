@@ -127,6 +127,26 @@ const getKeyFromCandleChannel = (channel: string) => {
   return getCandleKey(Number(parts[parts.length - 2]), parts[parts.length - 1] ?? '')
 }
 
+export const WS_AUTH_TOKEN_TIMEOUT_MS = 30_000
+
+class AuthTokenTimeoutError extends Error {
+  constructor() {
+    super('Auth token timed out')
+  }
+}
+
+// A signer call that never settles would otherwise leave wsLoading set, and
+// every reconnect attempt returns early until the app restarts.
+const withAuthTokenTimeout = <T>(token: Promise<T>) => {
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    token,
+    new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new AuthTokenTimeoutError()), WS_AUTH_TOKEN_TIMEOUT_MS)
+    }),
+  ]).finally(() => clearTimeout(timeout))
+}
+
 export const useWsSubStore = create<WsSubStore>((set, get) => ({
   marketId: null,
   accountIndex: 0,
@@ -161,7 +181,12 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
       set({ wsLoading: true, channels: {} })
 
       const [authToken] = await Promise.all([
-        getOrCreateAuthToken().catch(() => undefined),
+        withAuthTokenTimeout(getOrCreateAuthToken()).catch((e: unknown) => {
+          if (e instanceof AuthTokenTimeoutError) {
+            errorReporting.captureException(e, { tags: { type: 'ws_auth_token_timeout' } })
+          }
+          return undefined
+        }),
         fallbackData.ready,
       ])
       new LighterWs({
@@ -658,7 +683,7 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
         if (newIsAuthenticated) {
           waitForWasm().then(async () => {
             try {
-              const t = await getOrCreateAuthToken(newAccountIndex)
+              const t = await withAuthTokenTimeout(getOrCreateAuthToken(newAccountIndex))
               if (!t) throw new Error('Could not get auth token')
               // A logout or another switch may have landed while the token was pending.
               const current = get()
@@ -680,6 +705,9 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
                   type: 'subscribe_account_channels ',
                 },
               })
+              if (e instanceof AuthTokenTimeoutError && get().ws === ws) {
+                actions.forceClose()
+              }
             }
           })
         } else if (newIsGhost) {

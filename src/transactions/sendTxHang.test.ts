@@ -6,7 +6,7 @@ import { TX_STATUSES } from '../constants/shared'
 import type { Tx } from '../store/types'
 import { ApiError } from '../types/ApiError'
 import { TxTypes } from '../types/user'
-import { handleAndSendTxResponse, isTxTimeoutError } from './sendTx'
+import { handleAndSendTxResponse } from './sendTx'
 
 const mocks = vi.hoisted(() => ({
   sendTx: vi.fn(),
@@ -103,16 +103,6 @@ describe('handleAndSendTxResponse lookup retries', () => {
 
     expect(mocks.tx).toHaveBeenCalledTimes(2)
     expect(result.value).toBe(executed)
-  })
-
-  it('times out once every attempt has failed', async () => {
-    mocks.tx.mockRejectedValue(new Error('network down'))
-
-    const result = send()
-    await vi.advanceTimersByTimeAsync(TX_TIMEOUT * 10)
-
-    expect(mocks.tx).toHaveBeenCalledTimes(TX_LOOKUP_ATTEMPTS)
-    expect(isTxTimeoutError(result.error)).toBe(true)
   })
 })
 

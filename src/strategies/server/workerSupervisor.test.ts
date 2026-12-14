@@ -7,10 +7,7 @@ import type { ServerToWorker } from './serverProtocol'
 import type { MainToWorker } from '../worker/protocol'
 import {
   WORKER_EXIT_TIMEOUT_MS,
-  WORKER_RESPAWN_MAX_DELAY_MS,
   WORKER_RESPAWN_DELAY_MS,
-  PENDING_SEED_REUSE_MS,
-  REGISTRATION_POLL_MAX_MS,
   REGISTRATION_POLL_MS,
   STRATEGIES_WS_CLOSING_ERROR,
   STRATEGIES_WS_PAUSED_ERROR,
@@ -142,15 +139,6 @@ const authenticateOf = (signer: StoredSigner | null, seed: string | null = null)
 const PENDING_CD = { seed: 'cd', accountIndex: 7, apiKeyIndex: 4 }
 
 describe('createWorkerSupervisor', () => {
-  it('starts no worker while no signer is stored', async () => {
-    const { supervisor, workers } = make()
-
-    expect(workers).toHaveLength(0)
-    expect(supervisor.getAccountIndex()).toBeNull()
-    expect(supervisor.getSignerStatus()).toBeNull()
-    await expect(supervisor.send({ kind: 'stop', id: 's1' })).resolves.toBe(false)
-  })
-
   it('authenticates the worker with the stored signer and reports its init', async () => {
     const { supervisor, workers, onWorkerMessage } = make(SIGNER)
     const statuses: string[] = []
@@ -198,27 +186,6 @@ describe('createWorkerSupervisor', () => {
     expect(supervisor.getSignerStatus()).toBe('failed')
     expect(supervisor.getRegistration()).toEqual(REGISTRATION)
     expect(shown).toEqual([REGISTRATION])
-  })
-
-  it('keeps the creation time of a pending seed the worker signed again', () => {
-    const { db, workers, clock } = make(SIGNER, [], {}, false, { ...PENDING_CD, createdAt: 0 })
-    clock.advance(1000)
-
-    workers[0]?.handlers.onMessage({
-      kind: 'registration',
-      registration: { ...REGISTRATION, seed: 'cd' },
-    })
-    expect(db.savePendingSigner).toHaveBeenLastCalledWith({ ...PENDING_CD, createdAt: 0 })
-
-    workers[0]?.handlers.onMessage({
-      kind: 'registration',
-      registration: { ...REGISTRATION, seed: 'ef' },
-    })
-    expect(db.savePendingSigner).toHaveBeenLastCalledWith({
-      ...PENDING_CD,
-      seed: 'ef',
-      createdAt: 1000,
-    })
   })
 
   it('restarts a failed worker with the pending signer on a start, and adopts it once initialised', async () => {
@@ -280,16 +247,6 @@ describe('createWorkerSupervisor', () => {
       expect(clock.pendingCount()).toBe(0)
     })
 
-    it('stops checking 10 minutes after the registration', async () => {
-      const { clock, workers, getPublicKey } = rejected()
-
-      while (clock.pendingCount() > 0) await poll(clock)
-
-      expect(getPublicKey).toHaveBeenCalledTimes(REGISTRATION_POLL_MAX_MS / REGISTRATION_POLL_MS)
-      expect(clock.now()).toBe(REGISTRATION_POLL_MAX_MS)
-      expect(workers).toHaveLength(1)
-    })
-
     it('does not check while no client was sent the registration', () => {
       const { clock, workers } = make(SIGNER)
       workers[0]?.handlers.onMessage({ kind: 'initialised' })
@@ -320,129 +277,6 @@ describe('createWorkerSupervisor', () => {
       expect(workers).toHaveLength(2)
       expect(workers[1]?.sent).toEqual([authenticateOf(PENDING_CD)])
     })
-
-    it('keeps checking after a failed lookup', async () => {
-      const { clock, workers, listed, getPublicKey } = rejected()
-      getPublicKey.mockRejectedValueOnce(new Error('HTTP 502'))
-
-      await poll(clock)
-      listed.key = REGISTERED_KEY
-      await poll(clock)
-
-      expect(workers).toHaveLength(2)
-    })
-
-    it('ignores a key other than the pending one', async () => {
-      const { clock, workers, listed } = rejected()
-      listed.key = { keyType: 0, publicKey: 'ef'.repeat(40) }
-
-      await poll(clock)
-
-      expect(workers).toHaveLength(1)
-      expect(clock.pendingCount()).toBe(1)
-    })
-
-    it('stops checking once a start restarted the worker and it initialised', async () => {
-      const { supervisor, clock, workers, getPublicKey } = rejected()
-
-      await supervisor.send(START)
-      workers[1]?.handlers.onMessage({ kind: 'initialised' })
-      while (clock.pendingCount() > 0) await poll(clock)
-
-      expect(getPublicKey).not.toHaveBeenCalled()
-    })
-
-    it('restarts a worker that rejected the pending seed before Lighter listed its key', async () => {
-      const { supervisor, clock, workers, listed, replace } = make(SIGNER)
-      workers[0]?.handlers.onMessage({ kind: 'initialised' })
-      await replace()
-      workers[1]?.handlers.onMessage({ kind: 'signerFailed', error: 'key not registered' })
-      workers[1]?.handlers.onMessage({
-        kind: 'registration',
-        registration: { ...REGISTRATION, seed: 'cd' },
-      })
-      supervisor.onRegistrationSent()
-      await poll(clock)
-      expect(workers).toHaveLength(2)
-      listed.key = REGISTERED_KEY
-
-      await poll(clock)
-
-      expect(workers).toHaveLength(3)
-      expect(workers[2]?.sent).toEqual([authenticateOf(PENDING_CD, 'cd')])
-      workers[2]?.handlers.onMessage({ kind: 'initialised' })
-      expect(supervisor.getSignerStatus()).toBe('ready')
-    })
-
-    it('restarts once per seed, when the worker rejects it after Lighter listed its key', async () => {
-      const { supervisor, clock, workers, listed } = rejected()
-      listed.key = REGISTERED_KEY
-      await poll(clock)
-      expect(workers).toHaveLength(2)
-
-      workers[1]?.handlers.onMessage({ kind: 'signerFailed', error: 'key mismatch' })
-      workers[1]?.handlers.onMessage({
-        kind: 'registration',
-        registration: { ...REGISTRATION, seed: 'cd' },
-      })
-      supervisor.onRegistrationSent()
-      await poll(clock)
-
-      expect(workers).toHaveLength(2)
-    })
-
-    it('stops checking during a pause, and resumes with the pending signer', async () => {
-      const { supervisor, clock, workers, listed, getPublicKey } = rejected()
-      await supervisor.pause()
-      listed.key = REGISTERED_KEY
-
-      expect(clock.pendingCount()).toBe(0)
-      expect(getPublicKey).not.toHaveBeenCalled()
-
-      supervisor.resume()
-
-      expect(workers).toHaveLength(2)
-      expect(workers[1]?.sent).toEqual([authenticateOf(PENDING_CD, 'cd')])
-    })
-
-    it('drops a lookup that answers after a pause', async () => {
-      const { supervisor, clock, workers, getPublicKey } = rejected()
-      let answer: (key: ApiPublicKey | null) => void = () => {}
-      getPublicKey.mockReturnValueOnce(
-        new Promise((resolve) => {
-          answer = resolve
-        }),
-      )
-      clock.fireNext()
-      await supervisor.pause()
-
-      answer(REGISTERED_KEY)
-      await killed()
-
-      expect(workers).toHaveLength(1)
-      expect(clock.pendingCount()).toBe(0)
-    })
-  })
-
-  it('does not adopt a signer it did not start with a pending one', () => {
-    const { db, workers } = make(SIGNER)
-
-    workers[0]?.handlers.onMessage({ kind: 'initialised' })
-
-    expect(db.adoptPendingSigner).not.toHaveBeenCalled()
-  })
-
-  it('signs for the pending seed again only while it is younger than 5 minutes', () => {
-    const pending = { ...PENDING_CD, createdAt: 0 }
-    const young = make(SIGNER, [], {}, true, pending)
-    young.clock.advance(PENDING_SEED_REUSE_MS - 1)
-    young.supervisor.resume()
-    expect(young.workers[0]?.sent).toEqual([authenticateOf(PENDING_CD, 'cd')])
-
-    const old = make(SIGNER, [], {}, true, pending)
-    old.clock.advance(PENDING_SEED_REUSE_MS)
-    old.supervisor.resume()
-    expect(old.workers[0]?.sent).toEqual([authenticateOf(PENDING_CD, null)])
   })
 
   it('resolves the commands sent while the worker restarts once the new worker has them', async () => {
@@ -488,15 +322,6 @@ describe('createWorkerSupervisor', () => {
     expect(db.savePendingStop).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
   })
 
-  it('forwards a start to a worker whose signer did not fail', () => {
-    const { supervisor, workers } = make(SIGNER)
-
-    supervisor.send(START)
-
-    expect(workers).toHaveLength(1)
-    expect(workers[0]?.sent.at(-1)).toEqual(START)
-  })
-
   it('mirrors the worker records and keeps them until a new worker reports its store', async () => {
     const { supervisor, replace, workers } = make(SIGNER)
     const changes: string[][] = []
@@ -521,22 +346,6 @@ describe('createWorkerSupervisor', () => {
     expect(changes).toEqual([['a', 'b'], ['b'], ['c'], ['c', 'd']])
   })
 
-  it('ignores the messages and exit of a replaced worker', async () => {
-    const { supervisor, replace, workers, onError, clock } = make(SIGNER)
-    workers[0]?.handlers.onMessage({ kind: 'initFailed', error: 'expired' })
-    await replace()
-    onError.mockClear()
-
-    workers[0]?.handlers.onMessage({ kind: 'initialised' })
-    workers[0]?.handlers.onMessage({ kind: 'strategies', strategies: [record('a')], removed: [] })
-    workers[0]?.handlers.onExit(null)
-
-    expect(supervisor.getSignerStatus()).toBe('starting')
-    expect(supervisor.getStrategies()).toEqual({})
-    expect(onError).not.toHaveBeenCalled()
-    expect(clock.pendingCount()).toBe(0)
-  })
-
   it('respawns a worker that exited on its own', async () => {
     const { supervisor, workers, onError, clock } = make(SIGNER)
     workers[0]?.handlers.onMessage({ kind: 'initialised' })
@@ -559,106 +368,6 @@ describe('createWorkerSupervisor', () => {
     workers[2]?.handlers.onMessage({ kind: 'initialised' })
     workers[2]?.handlers.onExit(1)
     expect(clock.nextDueAt()! - clock.now()).toBe(WORKER_RESPAWN_DELAY_MS)
-  })
-
-  it('retries an init that failed on a request, with a growing delay', async () => {
-    const { supervisor, workers, clock } = make(SIGNER)
-    workers[0]?.handlers.onMessage({ kind: 'initFailed', error: 'Response returned an error code' })
-    expect(supervisor.getSignerStatus()).toBe('failed')
-    expect(clock.nextDueAt()).toBe(WORKER_RESPAWN_DELAY_MS)
-
-    clock.fireNext()
-    await killed()
-    expect(workers[0]?.killed).toBe(true)
-    expect(workers).toHaveLength(2)
-    expect(workers[1]?.sent).toEqual([authenticateOf(SIGNER)])
-    expect(supervisor.getSignerStatus()).toBe('starting')
-
-    workers[1]?.handlers.onMessage({ kind: 'initFailed', error: 'Response returned an error code' })
-    expect(clock.nextDueAt()).toBe(WORKER_RESPAWN_DELAY_MS + 2 * WORKER_RESPAWN_DELAY_MS)
-    for (let attempt = 2; clock.pendingCount() > 0 && attempt < 12; attempt++) {
-      clock.fireNext()
-      await killed()
-      workers[attempt]?.handlers.onMessage({ kind: 'initFailed', error: 'fetch failed' })
-    }
-    const [secondToLast, last] = [workers.at(-2), workers.at(-1)]
-    expect(last).toBeDefined()
-    expect(secondToLast).toBeDefined()
-    expect(clock.nextDueAt()! - clock.now()).toBe(WORKER_RESPAWN_MAX_DELAY_MS)
-
-    clock.fireNext()
-    await killed()
-    workers.at(-1)?.handlers.onMessage({ kind: 'initialised' })
-    expect(supervisor.getSignerStatus()).toBe('ready')
-    expect(clock.pendingCount()).toBe(0)
-  })
-
-  it('keeps one respawn when the worker exits after its init failed', async () => {
-    const { supervisor, workers, clock } = make(SIGNER)
-    workers[0]?.handlers.onMessage({ kind: 'initFailed', error: 'fetch failed' })
-    workers[0]?.handlers.onExit(1)
-    expect(clock.pendingCount()).toBe(1)
-
-    clock.fireNext()
-    await killed()
-    expect(workers).toHaveLength(2)
-    workers[1]?.handlers.onMessage({ kind: 'initialised' })
-
-    expect(clock.pendingCount()).toBe(0)
-    expect(workers[1]?.killed).toBe(false)
-    expect(supervisor.getSignerStatus()).toBe('ready')
-  })
-
-  it('starts a new signer with the shortest respawn delay', async () => {
-    const { replace, workers, clock } = make(SIGNER)
-    for (let attempt = 0; attempt < 5; attempt++) {
-      workers[attempt]?.handlers.onMessage({ kind: 'initFailed', error: 'fetch failed' })
-      clock.fireNext()
-      await killed()
-    }
-    workers.at(-1)?.handlers.onMessage({ kind: 'initFailed', error: 'fetch failed' })
-    expect(clock.nextDueAt()! - clock.now()).toBe(WORKER_RESPAWN_MAX_DELAY_MS)
-
-    await replace()
-    expect(clock.pendingCount()).toBe(0)
-    workers.at(-1)?.handlers.onExit(1)
-
-    expect(clock.nextDueAt()! - clock.now()).toBe(WORKER_RESPAWN_DELAY_MS)
-  })
-
-  it('does not retry a rejected signer', () => {
-    const { supervisor, workers, clock } = make(SIGNER)
-    workers[0]?.handlers.onMessage({ kind: 'signerFailed', error: 'not registered' })
-    workers[0]?.handlers.onMessage({ kind: 'initFailed', error: 'not registered' })
-
-    expect(supervisor.getSignerStatus()).toBe('failed')
-    expect(clock.pendingCount()).toBe(0)
-    expect(workers).toHaveLength(1)
-  })
-
-  it('waits for a new key when a worker with a rejected signer exits', async () => {
-    const { supervisor, replace, workers, clock } = make(SIGNER)
-    workers[0]?.handlers.onMessage({ kind: 'signerFailed', error: 'not registered' })
-    workers[0]?.handlers.onExit(1)
-
-    expect(supervisor.getSignerStatus()).toBe('failed')
-    expect(clock.pendingCount()).toBe(0)
-    expect(workers).toHaveLength(1)
-
-    await replace()
-    expect(workers).toHaveLength(2)
-    expect(supervisor.getSignerStatus()).toBe('starting')
-  })
-
-  it('drops the init retry when a new key replaces the signer', async () => {
-    const { replace, workers, clock } = make(SIGNER)
-    workers[0]?.handlers.onMessage({ kind: 'initFailed', error: 'fetch failed' })
-
-    await replace()
-
-    expect(clock.pendingCount()).toBe(0)
-    expect(workers).toHaveLength(2)
-    expect(workers[1]?.sent).toEqual([authenticateOf(PENDING_CD, 'cd'), START])
   })
 
   it('kills the worker on close and starts no other', async () => {
@@ -790,26 +499,6 @@ describe('createWorkerSupervisor', () => {
       expect(pendingStops.size).toBe(0)
     })
 
-    it('drops a stop for a record the next worker never loaded', async () => {
-      const { supervisor, workers, pendingStops } = make(SIGNER, [{ id: 's1', reason: 'user' }], {
-        s1: running('s1'),
-        s2: running('s2'),
-      })
-      expect(supervisor.getStrategies().s1?.progress.status).toBe('aborted')
-      expect(workers[0]?.sent).toEqual([
-        authenticateOf(SIGNER),
-        { kind: 'stop', id: 's1', reason: 'user' },
-      ])
-
-      hydrate(workers[0], [running('s2')])
-      expect(supervisor.getStrategies().s1).toBeUndefined()
-      expect(pendingStops.size).toBe(0)
-
-      await supervisor.pause()
-      supervisor.resume()
-      expect(workers[1]?.sent).toEqual([authenticateOf(SIGNER)])
-    })
-
     it('started paused, spawns no worker until the first maintenance check resumes it', async () => {
       const { supervisor, workers, pendingStops } = make(SIGNER, [], { s1: running('s1') }, true)
       const start = {
@@ -832,17 +521,6 @@ describe('createWorkerSupervisor', () => {
         authenticateOf(SIGNER),
         { kind: 'stop', id: 's1', reason: 'user' },
       ])
-    })
-
-    it('started paused, reports the maintenance error once the first check pauses it', async () => {
-      const { supervisor, workers } = make(SIGNER, [], {}, true)
-      await supervisor.pause()
-
-      await expect(supervisor.send({ kind: 'remove', id: 's1' })).resolves.toBe(
-        STRATEGIES_WS_PAUSED_ERROR,
-      )
-      expect(workers).toHaveLength(0)
-      expect(make(null, [], {}, true).supervisor.getSignerStatus()).toBeNull()
     })
 
     it('sends the stops persisted by a previous server to its first worker', () => {

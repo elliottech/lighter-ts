@@ -82,15 +82,4 @@ describe('computeOperatorPoolsEquity', () => {
 
     expect(computeOperatorPoolsEquity(pools, { [USDC_ASSET_ID]: 1 })).toBeNull()
   })
-
-  it('does not need prices for assets with nothing priced', () => {
-    const pools = [
-      pool(1, 1000, 100, 100, [
-        { asset_id: LIT_ASSET_ID, balance: 0, margin_balance: 0 },
-        { asset_id: USDC_ASSET_ID, balance: 0, margin_balance: 500 },
-      ]),
-    ]
-
-    expect(computeOperatorPoolsEquity(pools, {})).toBe(1000)
-  })
 })

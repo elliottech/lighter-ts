@@ -38,6 +38,7 @@ export interface StrategyState {
   /** Records an order about to be sent, keyed by its client order index. */
   addUnconfirmedOrder: (id: string, clientOrderIndex: number, order: UnconfirmedOrder) => void
   removeUnconfirmedOrder: (id: string, clientOrderIndex: number) => void
+  setHeartbeatId: (id: string, heartbeatId: string | undefined) => void
   remove: (id: string) => void
 }
 
@@ -273,6 +274,20 @@ export const useStrategyStore = create<StrategyState>()(
                     clientOrderIndex,
                   ),
                 },
+              },
+            }
+          }),
+        setHeartbeatId: (id, heartbeatId) =>
+          set((state) => {
+            const existing = state.strategies[id]
+            if (!existing || existing.heartbeatId === heartbeatId) {
+              return state
+            }
+            const { heartbeatId: _previous, ...rest } = existing
+            return {
+              strategies: {
+                ...state.strategies,
+                [id]: heartbeatId === undefined ? rest : { ...rest, heartbeatId },
               },
             }
           }),

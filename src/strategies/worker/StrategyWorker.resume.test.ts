@@ -1,5 +1,6 @@
 import type { ChaseLimitStrategyRecord, Clock, TwapStrategyRecord } from '../engine/types'
 import type { StrategyWorkerConfig } from './strategyWorkerConfig'
+import { apis } from '../..'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -96,6 +97,7 @@ const strategyWorkerConfig: StrategyWorkerConfig = {
 const clock: Clock = { now: () => Date.now(), setTimeout, clearTimeout }
 
 const { StrategyWorker } = await import('./StrategyWorker')
+const { useStrategyStore } = await import('../store/strategyStore')
 
 const newWorker = () => {
   const worker = new StrategyWorker({
@@ -152,12 +154,44 @@ it('restarts each persisted running record with its resume state', async () => {
   )
 })
 
-it('restarts nothing when the records failed to load', async () => {
-  mocks.loaded = false
-  mocks.persisted = { 'chase-1': chaseRecord('chase-1', 'running') }
-  const { worker, start } = newWorker()
-
+it('stopping a running record that has no engine finishes its heartbeat', async () => {
+  const strategyHeartbeatFinish = vi.fn().mockResolvedValue({ code: 200 })
+  const strategyFinished = vi.fn().mockResolvedValue({ code: 200 })
+  ;(apis as { strategyApi: unknown }).strategyApi = { strategyHeartbeatFinish, strategyFinished }
+  mocks.persisted = { 'chase-1': { ...chaseRecord('chase-1', 'running'), heartbeatId: 'hb-1' } }
+  const { worker } = newWorker()
   await worker.resumeRunningStrategies()
 
-  expect(start).not.toHaveBeenCalled()
+  worker.stop({ kind: 'stop', id: 'chase-1', reason: 'Stopped by user' })
+
+  await vi.waitFor(() =>
+    expect(strategyHeartbeatFinish).toHaveBeenCalledWith({
+      account_index: 5,
+      heartbeat_id: 'hb-1',
+    }),
+  )
+  expect(useStrategyStore.getState().strategies['chase-1']?.heartbeatId).toBeUndefined()
+  expect(strategyFinished).not.toHaveBeenCalled()
+})
+
+it('reports a strategy stopped for another reason as aborted', async () => {
+  const strategyFinished = vi.fn().mockResolvedValue({ code: 200 })
+  ;(apis as { strategyApi: unknown }).strategyApi = {
+    strategyHeartbeatFinish: vi.fn().mockResolvedValue({ code: 200 }),
+    strategyFinished,
+  }
+  mocks.persisted = { 'chase-1': { ...chaseRecord('chase-1', 'running'), heartbeatId: 'hb-1' } }
+  const { worker } = newWorker()
+  await worker.resumeRunningStrategies()
+
+  worker.stop({ kind: 'stop', id: 'chase-1', reason: 'API key revoked' })
+
+  await vi.waitFor(() =>
+    expect(strategyFinished).toHaveBeenCalledWith({
+      account_index: 5,
+      strategy_id: 'chase-1',
+      strategy_type: 'Chase Limit',
+      aborted: true,
+    }),
+  )
 })

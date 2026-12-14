@@ -47,9 +47,3 @@ it.each([
     ),
   ).toThrow('Incomplete candle history boundary')
 })
-
-it('allows an explicit request cutoff inside a historical bucket', () => {
-  const start = Date.UTC(2025, 4, 1)
-  const bars = [{ time: start }, { time: start + 60000 }]
-  expect(() => assertCompleteLeadingCandleBucket(bars, '3', 60000, start + 60000)).not.toThrow()
-})

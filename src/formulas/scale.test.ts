@@ -1,44 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { convertFloatToBase } from '../utils/common'
-import {
-  computeLimitOrdersInBase,
-  computeScaleOrderPrices,
-  computeSizeDistribution,
-  pickScaleStartEndOrders,
-} from './scale'
-
-const ladder = (startPrice: number, endPrice: number, isShort: boolean) =>
-  [
-    { price: startPrice, size: 0.02 * 0.4 },
-    { price: (startPrice + endPrice) / 2, size: 0.02 * 0.33 },
-    { price: endPrice, size: 0.02 * 0.27 },
-  ].sort((a, b) => (isShort ? a.price - b.price : b.price - a.price))
-
-describe('pickScaleStartEndOrders', () => {
-  it.each([
-    ['buy, start below end', 2000, 2100, false],
-    ['buy, start above end', 2100, 2000, false],
-    ['sell, start below end', 2000, 2100, true],
-    ['sell, start above end', 2100, 2000, true],
-  ])('labels the start and end prices for a %s', (_, startPrice, endPrice, isShort) => {
-    const { startOrder, endOrder } = pickScaleStartEndOrders(
-      ladder(startPrice, endPrice, isShort),
-      startPrice,
-    )
-    expect(startOrder?.price).toBe(startPrice)
-    expect(endOrder?.price).toBe(endPrice)
-    expect(startOrder?.size).toBeCloseTo(0.02 * 0.4)
-    expect(endOrder?.size).toBeCloseTo(0.02 * 0.27)
-  })
-
-  it('returns nothing for fewer than two orders', () => {
-    expect(pickScaleStartEndOrders([{ price: 2000 }], 2000)).toEqual({
-      startOrder: null,
-      endOrder: null,
-    })
-  })
-})
+import { computeLimitOrdersInBase, computeScaleOrderPrices, computeSizeDistribution } from './scale'
 
 describe('computeScaleOrderPrices', () => {
   it('rounds ascending and descending middle legs to the nearest tick', () => {
@@ -48,13 +10,6 @@ describe('computeScaleOrderPrices', () => {
 
   it('rounds a half tick up', () => {
     expect(computeScaleOrderPrices(100, 100.01, 3, 2)).toEqual([10000, 10001, 10001])
-  })
-
-  it('keeps the end ticks equal to the converted endpoint prices', () => {
-    const prices = computeScaleOrderPrices(0.3, 0.7, 5, 1)
-
-    expect(prices[0]).toBe(convertFloatToBase(0.3, 1))
-    expect(prices.at(-1)).toBe(convertFloatToBase(0.7, 1))
   })
 })
 

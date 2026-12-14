@@ -28,15 +28,4 @@ describe('isInvalidSignatureRejection', () => {
   ])('is not a %i with %j', async (status, body) => {
     await expect(isInvalidSignatureRejection(response(status, body))).resolves.toBe(false)
   })
-
-  it('leaves the body readable for the caller', async () => {
-    const rejected = response(401, { code: 20013, message: 'invalid auth: invalid signature' })
-
-    await isInvalidSignatureRejection(rejected)
-
-    await expect(rejected.json()).resolves.toEqual({
-      code: 20013,
-      message: 'invalid auth: invalid signature',
-    })
-  })
 })

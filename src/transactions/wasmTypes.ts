@@ -113,6 +113,9 @@ export interface WasmExports {
     newPrice: number,
     triggerPrice: number,
     nonce: number,
+    integratorAccountIndex?: number,
+    integratorTakerFee?: number,
+    integratorMakerFee?: number,
   ) => WasmResponse<TxResponse>
   _signTransfer: (
     accountIndex: number,

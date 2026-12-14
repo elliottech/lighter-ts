@@ -22,6 +22,7 @@ import {
   RootApi,
   SavingsApi,
   StockfinancialsApi,
+  StrategyApi,
   TokenlistApi,
   TransactionApi,
   UpdownApi,
@@ -50,6 +51,7 @@ export interface Apis {
   rootApi: RootApi
   savingsApi: SavingsApi
   stockFinancialsApi: StockfinancialsApi
+  strategyApi: StrategyApi
   tokenlistApi: TokenlistApi
   transactionApi: TransactionApi
   updownApi: UpdownApi
@@ -78,6 +80,7 @@ export const createApis = (configuration: Configuration): Apis => ({
   rootApi: new RootApi(configuration),
   savingsApi: new SavingsApi(configuration),
   stockFinancialsApi: new StockfinancialsApi(configuration),
+  strategyApi: new StrategyApi(configuration),
   tokenlistApi: new TokenlistApi(configuration),
   transactionApi: new TransactionApi(configuration),
   updownApi: new UpdownApi(configuration),
@@ -106,6 +109,7 @@ export const apis: Apis = {
   rootApi: null!,
   savingsApi: null!,
   stockFinancialsApi: null!,
+  strategyApi: null!,
   tokenlistApi: null!,
   transactionApi: null!,
   updownApi: null!,

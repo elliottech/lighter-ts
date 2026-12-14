@@ -141,7 +141,16 @@ export const createWasmSigners = ({
       ),
     ).then(processWasmError),
 
-  signModifyOrder: ({ accountIndex, marketId, orderId, baseAmount, price, triggerPrice, nonce }) =>
+  signModifyOrder: ({
+    accountIndex,
+    marketId,
+    orderId,
+    baseAmount,
+    price,
+    triggerPrice,
+    nonce,
+    integratorFees,
+  }) =>
     processWasmCall(
       getWasm()._signModifyOrder(
         accountIndex,
@@ -151,6 +160,9 @@ export const createWasmSigners = ({
         price,
         triggerPrice,
         nonce,
+        ...(integratorFees
+          ? [integratorFees.accountIndex, integratorFees.takerFee, integratorFees.makerFee]
+          : []),
       ),
     ).then(processWasmError),
 

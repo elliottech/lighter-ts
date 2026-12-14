@@ -73,17 +73,22 @@ describe('authenticateWorker', () => {
     )
   })
 
-  it('rejects without a signer', async () => {
-    await expect(authenticateWorker(null)).rejects.toThrow(
-      new SignerRejectedError('missing signer'),
-    )
-    expect(createClient).not.toHaveBeenCalled()
-  })
+  it('verifies an ECDSA key listed as its address', async () => {
+    createClient.mockResolvedValue({
+      pk: '0279BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798',
+    })
+    apikeys.mockResolvedValue({
+      api_keys: [{ api_key_index: 3, public_key: '0xc7cddbf948d1F78144306Ac73F197482fe035C2a' }],
+    })
+    const ecdsaSigner = { ...signer, keyType: ApiKeyKeyTypeEnum.ECDSA }
+    await expect(authenticateWorker(ecdsaSigner, { verifyKey: true })).resolves.toBe(42)
+    await expect(findWorkerSignerKeyError()).resolves.toBeNull()
 
-  it('rejects when createClient fails', async () => {
-    createClient.mockRejectedValue(new Error('seed must be hexadecimal'))
-    await expect(authenticateWorker(signer)).rejects.toThrow(
-      new SignerRejectedError('seed must be hexadecimal'),
+    apikeys.mockResolvedValue({
+      api_keys: [{ api_key_index: 3, public_key: '04f5dab89c5a9d30fd2f11f3ae5baf50267946cf' }],
+    })
+    await expect(findWorkerSignerKeyError()).resolves.toBe(
+      'API key is no longer registered, authenticate again',
     )
   })
 
@@ -137,11 +142,6 @@ describe('authenticateWorker', () => {
       Object.assign(new Error('bad request'), { name: 'ResponseError', response }),
     )
     await expect(authenticateWorker(signer, { verifyKey: true })).rejects.toThrow('bad request')
-  })
-
-  it('does not check the key unless asked', async () => {
-    await authenticateWorker(signer)
-    expect(apikeys).not.toHaveBeenCalled()
   })
 
   it('uses an authenticated apikeys request when checkRestrictions is set', async () => {

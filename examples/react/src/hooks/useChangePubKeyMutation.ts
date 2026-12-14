@@ -1,7 +1,8 @@
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query'
 import type { RefObject } from 'react'
 import { apis } from '../lib'
-import { API_KEY_INDEXES, changePubKey, useLighterStore, wait } from 'lighter-ts'
+import { API_KEY_INDEXES, changePubKey, isListedApiKey, useLighterStore, wait } from 'lighter-ts'
+import type { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 import { useSignMessage } from './useSignMessage'
 
 interface ChangePubKeyMutationParams {
@@ -10,6 +11,8 @@ interface ChangePubKeyMutationParams {
   accountIndex: number
   message: string
   nonce: number
+  expiredAt: number
+  keyType: ApiKeyKeyTypeEnum
   pk: string
   seed: string
   useL1?: boolean
@@ -31,6 +34,8 @@ export const useChangePubKeyMutation = (
       accountIndex,
       message,
       nonce,
+      expiredAt,
+      keyType,
       pk,
       useL1,
       cancelRef,
@@ -40,7 +45,7 @@ export const useChangePubKeyMutation = (
         .then((a) => a.api_keys[0]?.public_key)
         .catch(() => '')
 
-      if (apiKey === pk && !shouldRefreshKey) {
+      if (isListedApiKey(apiKey, pk) && !shouldRefreshKey) {
         return
       }
 
@@ -58,7 +63,9 @@ export const useChangePubKeyMutation = (
           accountIndex,
           signature,
           nonce,
+          expiredAt,
           apiKeyIndex,
+          keyType,
           skipConfirmation: true,
         })
       }
@@ -81,10 +88,13 @@ export const useChangePubKeyMutation = (
           break
         }
       } while (
-        (await apis.accountApi
-          .apikeys({ api_key_index: apiKeyIndex, account_index: accountIndex })
-          .then((a) => a.api_keys[0]?.public_key)
-          .catch(() => '')) !== pk
+        !isListedApiKey(
+          await apis.accountApi
+            .apikeys({ api_key_index: apiKeyIndex, account_index: accountIndex })
+            .then((a) => a.api_keys[0]?.public_key)
+            .catch(() => ''),
+          pk,
+        )
       )
     },
     ...options,

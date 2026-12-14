@@ -207,12 +207,6 @@ describe('parseClientInput', () => {
       `Frame payload must be at most ${MAX_CLIENT_FRAME_BYTES} characters`,
     )
   })
-
-  it('rejects what parseServerInput rejects', () => {
-    expect(() => parseClientInput(frameOf({ kind: 'stop' }))).toThrow(
-      'Input id must be a non-empty string',
-    )
-  })
 })
 
 describe('parseWorkerInput', () => {

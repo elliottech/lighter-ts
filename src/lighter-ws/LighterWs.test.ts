@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import LighterWs from './LighterWs'
+import LighterWs, { WS_CONNECT_TIMEOUT_MS } from './LighterWs'
 
 class FakeWebSocket {
   static last: FakeWebSocket | null = null
@@ -25,11 +25,13 @@ const socket = () => {
 describe('LighterWs', () => {
   const onOpen = vi.fn()
   const onClose = vi.fn()
+  const onError = vi.fn()
 
   beforeEach(() => {
     vi.stubGlobal('WebSocket', FakeWebSocket)
     onOpen.mockReset()
     onClose.mockReset()
+    onError.mockReset()
     new LighterWs({ baseUrl: 'wss://example.test/stream', encoding: 'json', onOpen, onClose })
   })
 
@@ -67,5 +69,50 @@ describe('LighterWs', () => {
     expect(ws.close).not.toHaveBeenCalled()
     ws.onclose?.()
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  describe('a socket that never opens', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      new LighterWs({
+        baseUrl: 'wss://example.test/stream',
+        encoding: 'json',
+        onOpen,
+        onClose,
+        onError,
+      })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('is closed and reported as a close after the connect timeout', () => {
+      const ws = socket()
+      vi.advanceTimersByTime(WS_CONNECT_TIMEOUT_MS - 1)
+      expect(onClose).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(1)
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(onError).toHaveBeenCalledWith(expect.any(Error), { type: 'ws_connect_timeout' })
+      expect(ws.close).toHaveBeenCalledTimes(1)
+      expect(ws.onopen).toBeNull()
+      expect(ws.onclose).toBeNull()
+    })
+
+    it('is left alone once it opens', () => {
+      const ws = socket()
+      ws.onopen?.()
+      vi.advanceTimersByTime(WS_CONNECT_TIMEOUT_MS * 2)
+      expect(onClose).not.toHaveBeenCalled()
+      expect(onError).not.toHaveBeenCalled()
+      expect(ws.close).not.toHaveBeenCalled()
+    })
+
+    it('reports a close only once when it errors before the timeout', () => {
+      socket().onerror?.()
+      vi.advanceTimersByTime(WS_CONNECT_TIMEOUT_MS * 2)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
   })
 })

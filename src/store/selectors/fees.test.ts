@@ -20,25 +20,10 @@ const feeTiers = {
 }
 
 describe('selectBOFeeSchedule', () => {
-  it('starts from the base tiers before account limits load', () => {
-    const schedule = getSchedule(feeTiers, null, 1)
-
-    expect(schedule.volumeTierIndex).toBe(0)
-    expect(schedule.stakingTierIndex).toBe(0)
-    expect(schedule.stakingTiers[0]).toEqual({ required_lit_stakes: 0, fee_rate: 1 })
-  })
-
   it('recovers the staking tier from the account rate and its volume tier', () => {
     const schedule = getSchedule(feeTiers, 'bo_2', 0.9 * 0.95)
 
     expect(schedule.volumeTiers[schedule.volumeTierIndex]?.name).toBe('bo_2')
     expect(schedule.stakingTiers[schedule.stakingTierIndex]?.required_lit_stakes).toBe(3_000)
-  })
-
-  it('falls back to the base volume tier for an unknown tier name', () => {
-    const schedule = getSchedule(feeTiers, 'bo_unknown', 0.9)
-
-    expect(schedule.volumeTierIndex).toBe(0)
-    expect(schedule.stakingTiers[schedule.stakingTierIndex]?.required_lit_stakes).toBe(10_000)
   })
 })

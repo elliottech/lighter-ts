@@ -1,7 +1,14 @@
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query'
 import type { RefObject } from 'react'
 import { LIGHTER_CHAIN_ID } from '../const/LIGHTER_CHAIN_ID'
-import { createClient, getNonce, wait } from 'lighter-ts'
+import {
+  createClient,
+  DEFAULT_API_KEY_TYPE,
+  getECDSAPubKeyExpiredAt,
+  getNonce,
+  wait,
+} from 'lighter-ts'
+import type { ApiKeyKeyTypeEnum } from 'zklighter-perps'
 import { initWASM } from '../lib'
 
 interface SignMessagesMutationParams {
@@ -11,6 +18,7 @@ interface SignMessagesMutationParams {
   useL1?: boolean
   isEmbeddedWallet?: boolean
   singleSignature?: boolean
+  keyType?: ApiKeyKeyTypeEnum
 }
 
 interface SignMessagesMutationResponse {
@@ -19,6 +27,8 @@ interface SignMessagesMutationResponse {
   seed: string
   prv: string
   nonce: number
+  expiredAt: number
+  keyType: ApiKeyKeyTypeEnum
   useL1?: boolean
 }
 
@@ -29,7 +39,14 @@ export const useSignMessagesMutation = (
   >,
 ) => {
   return useMutation({
-    mutationFn: async ({ accountIndex, apiKeyIndex, cancelRef, useL1, isEmbeddedWallet }) => {
+    mutationFn: async ({
+      accountIndex,
+      apiKeyIndex,
+      cancelRef,
+      useL1,
+      isEmbeddedWallet,
+      keyType = DEFAULT_API_KEY_TYPE,
+    }) => {
       if (isEmbeddedWallet) {
         await wait(250)
       }
@@ -55,15 +72,18 @@ export const useSignMessagesMutation = (
 
       // initialize WASM with private key
       await initWASM()
+      const expiredAt = getECDSAPubKeyExpiredAt()
       const clientResData = await createClient({
+        expiredAt,
         seed: newSeed,
         chainId: LIGHTER_CHAIN_ID,
         accountIndex,
         nonce,
         apiKeyIndex,
+        keyType,
       })
 
-      return { ...clientResData, seed: newSeed, nonce, useL1 }
+      return { ...clientResData, seed: newSeed, nonce, expiredAt, keyType, useL1 }
     },
     ...options,
   })

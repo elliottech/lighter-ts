@@ -10,6 +10,7 @@ import {
   readUrlEnv,
 } from './serverEnv'
 import { MAX_API_KEY_INDEX } from './serverInput'
+import { MAINTENANCE_SCHEDULE_URL } from '../maintenanceSchedule'
 import type { UpdatePolicy } from './serverUpdate'
 
 const ENVS = [
@@ -63,6 +64,9 @@ export const DEFAULT_MAX_STRATEGY_NOTIONAL = 1_000_000
 
 export const readMaxStrategyNotional = (): number =>
   readIntEnv('STRATEGIES_MAX_NOTIONAL', 1, Number.MAX_SAFE_INTEGER, DEFAULT_MAX_STRATEGY_NOTIONAL)
+
+export const readMaintenanceScheduleUrl = (): string =>
+  readUrlEnv('STRATEGIES_MAINTENANCE_SCHEDULE_URL', ['https:', 'http:'], MAINTENANCE_SCHEDULE_URL)
 
 /** The app API keys a client may sign with; the server's own key is not one of them. */
 export const DEFAULT_ALLOWED_API_KEY_INDEXES: readonly number[] = [

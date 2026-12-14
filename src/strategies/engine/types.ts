@@ -413,6 +413,9 @@ export interface StrategyRecord<
   /** Orders in flight: written before the submit, dropped once the order is
    *  either credited or tracked in `workingOrders`. */
   unconfirmedOrders?: UnconfirmedOrders
+  /** The backend heartbeat session kept alive while the strategy runs. A
+   *  resumed strategy pings the same one, so a reload sends no push. */
+  heartbeatId?: string
   createdAt: number
 }
 

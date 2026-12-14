@@ -21,6 +21,7 @@ const MAX_CHALLENGE_LENGTH = 200
 /** About 8x the largest frame a client sends today: a start with its record. */
 export const MAX_CLIENT_FRAME_BYTES = 16 * 1024
 const SIGNATURE_PATTERN = /^(0x)?[0-9a-f]{1,400}$/i
+const PUBLIC_KEY_PATTERN = /^(0x)?[0-9a-f]{1,200}$/i
 const LOGS_SIZES: readonly StrategiesServerLogsSize[] = ['small', 'large']
 
 export const isServerVersion = (value: unknown): value is string =>
@@ -128,7 +129,7 @@ export const parseClientInput = (line: string): StrategiesServerClientFrame => {
   if (typeof signature !== 'string' || !SIGNATURE_PATTERN.test(signature)) {
     throw new Error('Frame signature must be hex')
   }
-  const { challenge, seq, accountIndex, apiKeyIndex, command } = parseObject(payload)
+  const { challenge, seq, accountIndex, apiKeyIndex, publicKey, command } = parseObject(payload)
   if (typeof challenge !== 'string' || !challenge || challenge.length > MAX_CHALLENGE_LENGTH) {
     throw new Error(
       `Payload challenge must be a non-empty string of at most ${MAX_CHALLENGE_LENGTH} characters`,
@@ -143,6 +144,12 @@ export const parseClientInput = (line: string): StrategiesServerClientFrame => {
   if (!isIndex(apiKeyIndex, MAX_API_KEY_INDEX)) {
     throw new Error(`Payload apiKeyIndex must be an integer from 0 to ${MAX_API_KEY_INDEX}`)
   }
+  if (
+    publicKey !== undefined &&
+    (typeof publicKey !== 'string' || !PUBLIC_KEY_PATTERN.test(publicKey))
+  ) {
+    throw new Error('Payload publicKey must be hex')
+  }
   if (!isObject(command)) throw new Error('Payload command must be an object')
   return {
     payload,
@@ -151,6 +158,7 @@ export const parseClientInput = (line: string): StrategiesServerClientFrame => {
     seq,
     accountIndex,
     apiKeyIndex,
+    ...(publicKey === undefined ? {} : { publicKey }),
     command: command.kind === 'hello' ? { kind: 'hello' } : parseClientCommand(command),
   }
 }

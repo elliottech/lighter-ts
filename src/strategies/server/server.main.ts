@@ -16,6 +16,7 @@ import {
   checkRegisteredAccountIndex,
   readAllowedAccountIndex,
   readAllowedApiKeyIndexes,
+  readMaintenanceScheduleUrl,
   readMaxStrategyNotional,
   readStoreDir,
   readStrategyWorkerConfig,
@@ -43,7 +44,7 @@ import {
   readServableTlsCertificate,
 } from './serverTls'
 import { installServerVersion, refuseUpdate } from './serverUpdate'
-import { MAINTENANCE_SCHEDULE_URL, fetchMaintenanceSchedule } from './maintenanceSchedule'
+import { fetchMaintenanceSchedule } from '../maintenanceSchedule'
 import { STRATEGIES_WS_UPDATE_DOWNTIME_ERROR, createPlatformMonitor } from './platformMonitor'
 import { fetchServerTimeOffset, probePlatform } from './platformProbe'
 import { type UpdateResult, createStrategiesWsServer } from './strategiesWsServer'
@@ -144,11 +145,7 @@ const wsAllowedOrigins = readOriginsEnv('STRATEGIES_WS_ALLOWED_ORIGINS', [
 const isLoopbackHost = (host: string) =>
   host === 'localhost' || host === '::1' || host === '[::1]' || host.startsWith('127.')
 
-const maintenanceScheduleUrl = readUrlEnv(
-  'STRATEGIES_MAINTENANCE_SCHEDULE_URL',
-  ['https:', 'http:'],
-  MAINTENANCE_SCHEDULE_URL,
-)
+const maintenanceScheduleUrl = readMaintenanceScheduleUrl()
 
 const registry = {
   url: readUrlEnv('STRATEGIES_SERVER_REGISTRY', ['https:', 'http:'], 'https://registry.npmjs.org'),

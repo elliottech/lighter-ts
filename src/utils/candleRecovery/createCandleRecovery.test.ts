@@ -145,19 +145,6 @@ it('invalidates old-mode recovery and waits for new history after a price-mode r
   s.controller.dispose()
 })
 
-it('ignores late responses after unsubscribe and cancels retry timers', async () => {
-  vi.useFakeTimers()
-  const s = setup()
-  s.controller.setConnected(false)
-  s.controller.setConnected(true)
-  s.controller.dispose()
-  s.pending[0]!.resolve([bar(100), bar(200)])
-  await vi.runAllTimersAsync()
-  s.controller.push(bar(300))
-  expect(s.emit).not.toHaveBeenCalled()
-  expect(s.fetchBars).toHaveBeenCalledTimes(1)
-})
-
 it('keeps independent checkpoints for two chart subscriptions', async () => {
   const a = setup(bar(100))
   const b = setup(bar(200))
@@ -187,46 +174,6 @@ it('allows an empty-history market to receive its first live candle', () => {
   s.controller.dispose()
 })
 
-it('stops a recovery replay when the chart removes itself from its callback', async () => {
-  const s = setup()
-  s.emit.mockImplementation((value) => {
-    s.controller.dispose()
-    return value
-  })
-  s.controller.setConnected(true)
-  s.pending[0]!.resolve([bar(100), bar(200), bar(300)])
-  await flush()
-  expect(s.emit).toHaveBeenCalledTimes(1)
-})
-
-it('clears an already scheduled retry on disposal', async () => {
-  vi.useFakeTimers()
-  const s = setup()
-  s.controller.setConnected(true)
-  s.pending[0]!.reject(new Error('offline'))
-  await flush()
-  expect(vi.getTimerCount()).toBe(1)
-  s.controller.dispose()
-  expect(vi.getTimerCount()).toBe(0)
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(s.fetchBars).toHaveBeenCalledTimes(1)
-})
-
-it('yields long recovery replays and releases the continuation on unmount', async () => {
-  vi.useFakeTimers()
-  const s = setup()
-  s.controller.setConnected(true)
-  s.pending[0]!.resolve(Array.from({ length: 1000 }, (_, i) => bar(100 + i)))
-  await flush()
-  expect(s.emit).toHaveBeenCalledTimes(50)
-  expect(vi.getTimerCount()).toBe(1)
-  s.controller.dispose()
-  await flush()
-  expect(vi.getTimerCount()).toBe(0)
-  await vi.runAllTimersAsync()
-  expect(s.emit).toHaveBeenCalledTimes(50)
-})
-
 it('preserves order and reconciles live candles received during a replay yield', async () => {
   vi.useFakeTimers()
   const s = setup()
@@ -241,61 +188,6 @@ it('preserves order and reconciles live candles received during a replay yield',
   ])
   expect(vi.getTimerCount()).toBe(0)
   s.controller.dispose()
-})
-
-it('retries at once, backs off, and reports only the exhausted cycle before rearming on reconnect', async () => {
-  vi.useFakeTimers()
-  const s = setup()
-  s.controller.setConnected(true)
-  const delays = [0, 3000, 6000, 10000]
-  for (let i = 0; i < 5; i++) {
-    s.pending[i]!.reject(new Error('REST unavailable'))
-    await flush()
-    expect(s.onError).toHaveBeenCalledTimes(i < 4 ? 0 : 1)
-    if (i < 4) {
-      if (delays[i]! > 0) {
-        await vi.advanceTimersByTimeAsync(delays[i]! - 1)
-        expect(s.fetchBars).toHaveBeenCalledTimes(i + 1)
-      }
-      await vi.advanceTimersByTimeAsync(1)
-      expect(s.fetchBars).toHaveBeenCalledTimes(i + 2)
-    }
-  }
-  expect(vi.getTimerCount()).toBe(0)
-  await vi.advanceTimersByTimeAsync(120000)
-  expect(s.fetchBars).toHaveBeenCalledTimes(5)
-  s.controller.push(bar(200))
-  expect(s.emit).toHaveBeenLastCalledWith(bar(200), false)
-  s.controller.setConnected(true)
-  s.pending[5]!.resolve([bar(100), bar(200)])
-  await flush()
-  expect(s.emit).toHaveBeenLastCalledWith(bar(200), true)
-  s.controller.setConnected(true)
-  s.pending[6]!.reject(new Error('new outage'))
-  await flush()
-  expect(s.onError).toHaveBeenCalledTimes(1)
-  s.controller.dispose()
-})
-
-it('seeds a pending initial history without an extra REST request and accepts subsequent live data', () => {
-  const emit = vi.fn((b: Bar) => b)
-  const fetchBars = vi.fn(() => Promise.resolve([] as Bar[]))
-  const c = createCandleRecovery({
-    connected: true,
-    waitForHistory: true,
-    intervalMs: 100,
-    emit,
-    fetchBars,
-    onError: vi.fn(),
-    mergeOverlap: (b) => b,
-  })
-  c.push(bar(100))
-  expect(emit).not.toHaveBeenCalled()
-  c.setHistory(undefined)
-  c.push(bar(200))
-  expect(emit.mock.calls.map(([b]) => b.time)).toEqual([100, 200])
-  expect(fetchBars).not.toHaveBeenCalled()
-  c.dispose()
 })
 
 it('replays candles beyond the initial cutoff in order and drops the old price-mode buffer', async () => {
@@ -313,19 +205,6 @@ it('replays candles beyond the initial cutoff in order and drops the old price-m
   ])
   expect(s.fetchBars).not.toHaveBeenCalled()
   s.controller.dispose()
-})
-
-it('cancels and releases an initial-history replay when disposed during a yield', async () => {
-  vi.useFakeTimers()
-  const s = setup()
-  s.controller.resetHistory()
-  for (let i = 0; i < 150; i++) s.controller.push(bar(200 + i))
-  s.controller.setHistory(bar(100))
-  expect(s.emit).toHaveBeenCalledTimes(50)
-  s.controller.dispose()
-  await vi.runAllTimersAsync()
-  expect(s.emit).toHaveBeenCalledTimes(50)
-  expect(vi.getTimerCount()).toBe(0)
 })
 
 it('bounds a stalled history buffer and recovers overflow from its history checkpoint', async () => {

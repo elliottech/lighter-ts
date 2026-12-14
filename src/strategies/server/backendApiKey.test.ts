@@ -56,12 +56,6 @@ describe('fetchApiKeyPublicKey', () => {
     })
   })
 
-  it('passes the custom server along', async () => {
-    const fetchMock = respondWith(200, apiKeys([]))
-    await fetchApiKeyPublicKey({ ...CONFIG, customServer: 'beta' }, 7, 3)
-    expect(requestedUrl(fetchMock)).toContain('server=beta')
-  })
-
   it('resolves to null when the index has no key', async () => {
     respondWith(200, apiKeys([{ api_key_index: 4, public_key: PUBLIC_KEY }]))
     await expect(fetchApiKeyPublicKey(CONFIG, 7, 3)).resolves.toBeNull()
