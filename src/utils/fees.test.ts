@@ -27,6 +27,26 @@ describe('toFeeTierConfigs', () => {
     ])
     expect(configs.premium[6]?.minVolume).toBe(500_000_000)
   })
+
+  it('normalizes advanced and advanced_N tier names from the API', () => {
+    const defaults = resolveFeeTiers(null)
+    const base: BackendFeeTiers = {
+      ...defaults,
+      user_tiers: defaults.user_tiers.map((tier) => ({
+        ...tier,
+        taker_fee_ticks: tier.taker_fee_ticks + 1,
+      })),
+    }
+    const renamed: BackendFeeTiers = {
+      ...base,
+      user_tiers: base.user_tiers.map((tier) => ({
+        ...tier,
+        name: tier.name === 'premium' ? 'advanced' : tier.name.replace(/^premium_/, 'advanced_'),
+      })),
+    }
+
+    expect(toFeeTierConfigs(renamed)).toEqual(toFeeTierConfigs(base))
+  })
 })
 
 describe('backend tier limits', () => {

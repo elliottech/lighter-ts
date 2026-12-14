@@ -9,11 +9,14 @@ import {
 } from '../..'
 
 import { getPaidActionFees } from '../../utils/getPaidFees'
+import { normalizeApiTierName } from '../../utils/tierNaming'
 
 export const ACCOUNT_LIMITS_REFRESH_MS = 5 * 60_000
 
-const toUserTier = (userTier: string): UserTier =>
-  userTier === 'premium' || userTier === 'plus' ? userTier : 'standard'
+const toUserTier = (userTier: string): UserTier => {
+  const normalized = normalizeApiTierName(userTier)
+  return normalized === 'premium' || normalized === 'plus' ? normalized : 'standard'
+}
 
 // Mirrors `useInitAccountLimits`: pools and the insurance fund are premium.
 const loadUserTier = async (accountIndex: number, isPoolAccount: boolean): Promise<UserTier> => {

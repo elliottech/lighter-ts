@@ -71,6 +71,7 @@ describe('initWorkerAccountFees', () => {
 
   it.each([
     ['premium', 'premium'],
+    ['advanced', 'premium'],
     ['standard', 'standard'],
     ['unknown', 'standard'],
   ])('maps %s to %s', async (apiTier, userTier) => {
