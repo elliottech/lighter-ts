@@ -1,6 +1,7 @@
 import { defaultLighterFeeTiers, defaultRobinhoodFeeTiers } from '../fallbacks/defaults'
 import { isRobinhoodFeeTiers } from '../lib/env'
 import { formatPercentage } from './formatting'
+import { normalizeApiTierName } from './tierNaming'
 import type { BackendFeeTier, BackendFeeTiers, ExtendedUserTier } from '../types/user-tiers'
 
 export type FeeRateType = 'maker' | 'taker'
@@ -127,9 +128,9 @@ const getDefaultFeeTiers = (): BackendFeeTiers =>
 
 const buildFeeTierConfigs = (feeTiers: BackendFeeTiers): FeeTierConfigs | null => {
   const tierLimits = isRobinhoodFeeTiers() ? ROBINHOOD_TIER_LIMITS : LIGHTER_TIER_LIMITS
-  const tiers = feeTiers.user_tiers.filter(
-    (tier): tier is BackendFeeTier & { name: SupportedTier } => isSupportedTier(tier.name),
-  )
+  const tiers = feeTiers.user_tiers
+    .map((tier) => ({ ...tier, name: normalizeApiTierName(tier.name) }))
+    .filter((tier): tier is BackendFeeTier & { name: SupportedTier } => isSupportedTier(tier.name))
   const standard = tiers.find(
     (tier): tier is BackendFeeTier & { name: 'standard' } => tier.name === 'standard',
   )

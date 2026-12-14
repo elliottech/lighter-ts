@@ -5,6 +5,7 @@ import { selectAccountExistence, selectUserAccountIndex } from '../store/user/se
 import { apis } from '../lib/apis'
 import { useIsPoolAccount } from './useIsPoolAccount'
 import type { ExtendedUserTier, UserTier } from '../types/user-tiers'
+import { normalizeApiTierName } from '../utils/tierNaming'
 
 export const useAccountLimitsQuery = () => {
   const isAuthenticated = useLighterStore(selectAccountExistence) === 'Exists'
@@ -27,8 +28,10 @@ export const useInitAccountLimits = () => {
     if (!accountLimitsQuery.data) return
 
     const { user_tier, user_tier_name, user_tier_last_update } = accountLimitsQuery.data
+    const normalizedTier = normalizeApiTierName(user_tier)
+    const normalizedTierName = normalizeApiTierName(user_tier_name)
     let userTier: UserTier =
-      user_tier === 'premium' || user_tier === 'plus' ? user_tier : 'standard'
+      normalizedTier === 'premium' || normalizedTier === 'plus' ? normalizedTier : 'standard'
     const validExtendedTiers: ExtendedUserTier[] = [
       'standard',
       'plus',
@@ -41,8 +44,8 @@ export const useInitAccountLimits = () => {
       'premium_6',
       'premium_7',
     ]
-    let userTierName = validExtendedTiers.includes(user_tier_name as ExtendedUserTier)
-      ? (user_tier_name as ExtendedUserTier)
+    let userTierName = validExtendedTiers.includes(normalizedTierName as ExtendedUserTier)
+      ? (normalizedTierName as ExtendedUserTier)
       : null
     if (isPoolAccount) {
       userTier = 'premium'
