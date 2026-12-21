@@ -60,7 +60,7 @@ describe('computePublicAccountEquity', () => {
     const equity = computePublicAccountEquity(
       account({ shares: [POOL_SHARE, STAKING_SHARE], pendingUnlocks: [{ amount: 5 }] }),
       STAKING_POOLS,
-      pools({ pool: POOL, isPending: false }),
+      pools({ pool: POOL, isPending: false, isError: false }),
       INDEX_PRICES,
       {},
     )
@@ -81,7 +81,7 @@ describe('computePublicAccountEquity', () => {
     const equity = computePublicAccountEquity(
       account({ shares: [POOL_SHARE] }),
       STAKING_POOLS,
-      pools({ pool: undefined, isPending: true }),
+      pools({ pool: undefined, isPending: true, isError: false }),
       INDEX_PRICES,
       {},
     )
@@ -93,7 +93,7 @@ describe('computePublicAccountEquity', () => {
     const equity = computePublicAccountEquity(
       account({ shares: [POOL_SHARE] }),
       STAKING_POOLS,
-      pools({ pool: undefined, isPending: false }),
+      pools({ pool: undefined, isPending: false, isError: true }),
       INDEX_PRICES,
       {},
     )
@@ -111,7 +111,7 @@ describe('computePublicAccountEquity', () => {
     const equity = computePublicAccountEquity(
       account({ shares: [POOL_SHARE] }),
       STAKING_POOLS,
-      pools({ pool: null, isPending: false }),
+      pools({ pool: null, isPending: false, isError: false }),
       INDEX_PRICES,
       {},
     )

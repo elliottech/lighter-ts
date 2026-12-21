@@ -73,12 +73,15 @@ describe('authenticateWorker', () => {
     )
   })
 
-  it('verifies an ECDSA key listed as its address', async () => {
+  it.each([
+    ['its address', '0xc7cddbf948d1F78144306Ac73F197482fe035C2a'],
+    ['its Robinhood address', '0xc928584a7e3c2efba96CC128D0E86E28f6e35cA2'],
+  ])('verifies an ECDSA key listed as %s', async (_, listedAddress) => {
     createClient.mockResolvedValue({
       pk: '0279BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798',
     })
     apikeys.mockResolvedValue({
-      api_keys: [{ api_key_index: 3, public_key: '0xc7cddbf948d1F78144306Ac73F197482fe035C2a' }],
+      api_keys: [{ api_key_index: 3, public_key: listedAddress }],
     })
     const ecdsaSigner = { ...signer, keyType: ApiKeyKeyTypeEnum.ECDSA }
     await expect(authenticateWorker(ecdsaSigner, { verifyKey: true })).resolves.toBe(42)

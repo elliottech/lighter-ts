@@ -87,8 +87,9 @@ export class AdvancedTwapEngine implements StrategyEngine {
   private nextActionAt: number | null = null
 
   private currentOrder: Order | null = null
-  private sliceInFlight = false
+  private inFlightSlices = 0
   private sliceIndex = 0
+  private finalBoundaryRan = false
 
   private resultInFlight = false
   private resumed = false
@@ -125,6 +126,17 @@ export class AdvancedTwapEngine implements StrategyEngine {
       return
     }
     this.currentOrder = resumedOrders[0] ?? null
+    if (this.config.nonBlocking && this.getScheduleTolerance() > 0) {
+      this.abort('Non-blocking execution requires scheduleTolerance === 0')
+      return
+    }
+    const minIntervalMs = Math.floor(this.config.baseIntervalMs * (1 - this.config.intervalJitter))
+    if (this.config.nonBlocking && this.getStaleSliceWindowMs() >= minIntervalMs) {
+      this.abort(
+        'Non-blocking execution requires staleSliceWindowMs < baseIntervalMs * (1 - intervalJitter)',
+      )
+      return
+    }
     const market = this.deps.marketData.getMarket(this.config.marketId)
 
     if (!market) {
@@ -196,7 +208,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
     this.nextActionAt = this.getNextSlotAt()
     this.emitProgress()
 
-    void this.executeBoundary()
+    this.executeBoundary()
   }
 
   /**
@@ -266,7 +278,28 @@ export class AdvancedTwapEngine implements StrategyEngine {
   }
 
   private getScheduleTolerance(): number {
-    return SCHEDULE_TOLERANCE[this.getExecutionStyle()]
+    return this.config.scheduleTolerance ?? SCHEDULE_TOLERANCE[this.getExecutionStyle()]
+  }
+
+  private getStaleSliceWindowMs(): number {
+    return (
+      this.config.staleSliceWindowMs ??
+      Math.max(MIN_STALE_SLICE_WINDOW_MS, this.config.baseIntervalMs)
+    )
+  }
+
+  private getStrategyOrderKind(): StrategyOrderKind {
+    return this.config.strategyOrderKind ?? StrategyOrderKind.AdvancedTwap
+  }
+
+  private getSentryStrategyTag(): string {
+    return this.getStrategyOrderKind() === StrategyOrderKind.Burst ? 'burst' : 'advanced-twap'
+  }
+
+  private isScheduleFinished(): boolean {
+    return this.config.nonBlocking
+      ? this.consumedSlices >= this.config.sliceCount
+      : this.finalBoundaryRan
   }
 
   private remainingToExecute() {
@@ -279,12 +312,92 @@ export class AdvancedTwapEngine implements StrategyEngine {
       : 0
   }
 
-  private async executeBoundary(): Promise<void> {
+  private executeBoundary(): void {
     if (this.status !== 'running') {
       return
     }
 
-    this.sliceInFlight = true
+    const work = this.planBoundary(this.deps.clock.now())
+    if (!work) {
+      this.scheduleNextOrComplete()
+      return
+    }
+
+    if (this.config.nonBlocking) {
+      void this.dispatchSlice(work)
+      this.scheduleNextOrComplete()
+      return
+    }
+
+    void this.dispatchSlice(work, () => this.scheduleNextOrComplete())
+  }
+
+  private planBoundary(now: number): (() => Promise<void>) | null {
+    const staleCutoff = now - this.getStaleSliceWindowMs()
+    const dueSlots = this.consumeDueSlots(now, staleCutoff)
+
+    this.markFailed(dueSlots?.staleBase ?? 0)
+
+    if (now >= this.endAt && !this.config.nonBlocking) {
+      return this.planFinalBoundary(this.endAt < staleCutoff)
+    }
+
+    return this.planRegularBoundary(dueSlots?.planned ?? 0)
+  }
+
+  private planRegularBoundary(planned: number): (() => Promise<void>) | null {
+    if (planned === 0) {
+      return null
+    }
+
+    const slicePrice = this.getSlicePrice()
+
+    if (slicePrice === null) {
+      this.markFailed(planned)
+      return null
+    }
+
+    const maxResting = this.roundBase(this.getScheduleTolerance() * this.totalBaseAmount)
+
+    while (
+      !this.config.nonBlocking &&
+      this.currentOrder === null &&
+      planned < getMinSliceSize(this.market, slicePrice) &&
+      this.consumedSlices < this.config.sliceCount
+    ) {
+      planned = this.roundBase(planned + this.slotSizes[this.consumedSlices]!)
+      this.consumedSlices++
+    }
+
+    // Persist the consumed slot count before dispatching: a crash while the
+    // order is in flight then under-executes (recovered by the final sweep)
+    // instead of replaying the slots and executing them twice.
+    this.emitProgress()
+
+    return () => this.executeSlice(planned, slicePrice, maxResting)
+  }
+
+  private planFinalBoundary(isStale: boolean): () => Promise<void> {
+    this.finalBoundaryRan = true
+    const slicePrice = this.getSlicePrice()
+    const planned = this.remainingToExecute()
+
+    if (slicePrice === null || isStale) {
+      return async () => {
+        await this.retireWorkingOrder()
+        if (this.currentOrder === null) {
+          this.markFailed(this.remainingToExecute())
+        }
+      }
+    }
+
+    this.emitProgress()
+
+    return () => this.executeSlice(planned, slicePrice, 0)
+  }
+
+  private async dispatchSlice(work: () => Promise<void>, onDone?: () => void): Promise<void> {
+    this.inFlightSlices++
     const sliceIndex = ++this.sliceIndex
     const startedAt = this.deps.clock.now()
     this.emitTrack(StrategyEngineTrackEvents.SLICE_STARTED, {
@@ -292,100 +405,58 @@ export class AdvancedTwapEngine implements StrategyEngine {
       remainingBase: this.remainingToExecute(),
     })
 
-    await this.runBoundary()
-    this.sliceInFlight = false
-    this.emitTrack(StrategyEngineTrackEvents.SLICE_ENDED, {
-      sliceIndex,
-      remainingBase: this.remainingToExecute(),
-      durationMs: this.deps.clock.now() - startedAt,
-    })
-  }
-
-  private async runBoundary(): Promise<void> {
-    const now = this.deps.clock.now()
-    const staleCutoff = now - Math.max(MIN_STALE_SLICE_WINDOW_MS, this.config.baseIntervalMs)
-
-    const dueSlots = this.consumeDueSlots(now, staleCutoff)
-
-    this.markFailed(dueSlots?.staleBase ?? 0)
-
-    if (now >= this.endAt) {
-      await this.runFinalBoundary(this.endAt < staleCutoff)
-      return
-    }
-
-    await this.runRegularBoundary(dueSlots?.planned ?? 0)
-  }
-
-  private async runRegularBoundary(planned: number): Promise<void> {
-    if (planned === 0) {
-      this.scheduleNext()
-      return
-    }
-
-    const slicePrice = this.getSlicePrice()
-
-    if (slicePrice === null) {
-      this.markFailed(planned)
-    } else {
-      const maxResting = this.roundBase(this.getScheduleTolerance() * this.totalBaseAmount)
-
-      while (
-        this.currentOrder === null &&
-        planned < getMinSliceSize(this.market, slicePrice) &&
-        this.consumedSlices < this.config.sliceCount
-      ) {
-        planned = this.roundBase(planned + this.slotSizes[this.consumedSlices]!)
-        this.consumedSlices++
+    try {
+      await work()
+    } finally {
+      this.inFlightSlices--
+      this.emitTrack(StrategyEngineTrackEvents.SLICE_ENDED, {
+        sliceIndex,
+        remainingBase: this.remainingToExecute(),
+        durationMs: this.deps.clock.now() - startedAt,
+      })
+      if (this.status !== 'running') {
+        if (this.inFlightSlices === 0) {
+          await this.retireWorkingOrder()
+        }
+      } else {
+        this.maybeComplete()
+        onDone?.()
       }
-
-      // Persist the consumed slot count before dispatching: a crash while the
-      // order is in flight then under-executes (recovered by the final sweep)
-      // instead of replaying the slots and executing them twice.
-      this.emitProgress()
-
-      await this.executeSlice(planned, slicePrice, maxResting)
     }
+  }
 
-    if (this.status !== 'running') {
-      await this.retireWorkingOrder()
+  private maybeComplete(): void {
+    if (this.status !== 'running' || this.inFlightSlices > 0 || this.currentOrder !== null) {
       return
     }
 
-    if (this.remainingToExecute() === 0 && this.currentOrder === null) {
+    if (this.remainingToExecute() === 0 || this.isScheduleFinished()) {
+      // No final sweep in non-blocking mode: what no slice executed is failed.
+      if (this.config.nonBlocking) this.markFailed(this.remainingToExecute())
       this.complete()
-      return
     }
-
-    this.scheduleNext()
   }
 
-  private async runFinalBoundary(isStale: boolean): Promise<void> {
-    const slicePrice = this.getSlicePrice()
-    const planned = this.remainingToExecute()
-
-    if (slicePrice === null || isStale) {
-      await this.retireWorkingOrder()
-      if (this.currentOrder === null) {
-        this.markFailed(this.remainingToExecute())
-      }
-    } else {
-      this.emitProgress()
-
-      await this.executeSlice(planned, slicePrice, 0)
-    }
-
+  private scheduleNextOrComplete(): void {
+    this.maybeComplete()
     if (this.status !== 'running') {
-      await this.retireWorkingOrder()
       return
     }
 
-    if (this.currentOrder !== null) {
+    if (this.finalBoundaryRan) {
       this.scheduleNext(this.deps.clock.now() + FINAL_SWEEP_RETRY_MS)
       return
     }
 
-    this.complete()
+    if (this.isScheduleFinished()) {
+      if (this.nextActionAt !== null) {
+        this.nextActionAt = null
+        this.emitProgress()
+      }
+      return
+    }
+
+    this.scheduleNext()
   }
 
   /**
@@ -558,7 +629,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
         type: 'sentry',
         error,
         tags: {
-          strategy: 'advanced-twap',
+          strategy: this.getSentryStrategyTag(),
           function: 'modifyWorkingOrder',
         },
       })
@@ -593,7 +664,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
         type: 'sentry',
         error,
         tags: {
-          strategy: 'advanced-twap',
+          strategy: this.getSentryStrategyTag(),
           function: 'retireWorkingOrder',
         },
       })
@@ -613,7 +684,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
     this.nextActionAt = nextAt
     this.emitProgress()
     this.timer = this.deps.clock.setTimeout(() => {
-      void this.executeBoundary()
+      this.executeBoundary()
     }, delay)
   }
 
@@ -724,7 +795,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
         type: 'sentry',
         error,
         tags: {
-          strategy: 'advanced-twap',
+          strategy: this.getSentryStrategyTag(),
           function: 'submitLimitSlice',
         },
       })
@@ -763,7 +834,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
         type: 'sentry',
         error,
         tags: {
-          strategy: 'advanced-twap',
+          strategy: this.getSentryStrategyTag(),
           function: 'submitMarketOrder',
         },
       })
@@ -820,7 +891,11 @@ export class AdvancedTwapEngine implements StrategyEngine {
 
     this.emitProgress()
 
-    if (this.remainingToExecute() === 0 && this.currentOrder === null) {
+    if (
+      this.remainingToExecute() === 0 &&
+      this.currentOrder === null &&
+      this.inFlightSlices === 0
+    ) {
       this.complete()
     } else if (this.isReduceOnlyExhausted(order)) {
       this.abort(REDUCE_ONLY_EXHAUSTED_REASON)
@@ -855,7 +930,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
       reduceOnly: this.config.reduceOnly ? 1 : 0,
       triggerPrice: 0,
       orderExpiry: this.deps.clock.now() + TWAP_LIMIT_ORDER_EXPIRY_MS,
-      strategyOrderKind: StrategyOrderKind.AdvancedTwap,
+      strategyOrderKind: this.getStrategyOrderKind(),
     }
   }
 
@@ -871,7 +946,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
       reduceOnly: this.config.reduceOnly ? 1 : 0,
       triggerPrice: 0,
       orderExpiry: 0,
-      strategyOrderKind: StrategyOrderKind.AdvancedTwap,
+      strategyOrderKind: this.getStrategyOrderKind(),
     }
   }
 
@@ -906,7 +981,7 @@ export class AdvancedTwapEngine implements StrategyEngine {
       totalBase: this.totalBaseAmount,
     })
 
-    if (!this.sliceInFlight) {
+    if (this.inFlightSlices === 0) {
       this.retireWorkingOrder()
     }
     this.emitProgress()

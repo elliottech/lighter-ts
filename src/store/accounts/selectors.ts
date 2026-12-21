@@ -29,6 +29,7 @@ import {
 import { selectCurrentRfqIds } from '../preferences/selectors'
 import type {
   ActiveRfqIntent,
+  AggregatedTrade,
   AssetBalance,
   BOPosition,
   Order,
@@ -49,6 +50,7 @@ const DEFAULT_ASSET_BALANCES: Record<string, AssetBalance> = {}
 const DEFAULT_SPOT_AVG_ENTRY_PRICES: Record<string, SpotAvgEntryPrice> = {}
 const DEFAULT_INACTIVE_ORDERS: Record<string, Order[]> = {}
 const DEFAULT_TRADES: Record<string, Trade[]> = {}
+const DEFAULT_AGGREGATED_TRADES: Record<string, AggregatedTrade> = {}
 const DEFAULT_BO_POSITIONS: Record<string, BOPosition> = {}
 const DEFAULT_SHARES: Share[] = []
 const DEFAULT_RFQS: Record<string, Record<string, Rfq>> = {}
@@ -342,6 +344,14 @@ export const selectOrderById = createSelector(
 export const selectTrades = createSelector(
   [selectAccount],
   createTracking('selectTrades', (account) => account?.trades ?? DEFAULT_TRADES),
+)
+
+export const selectAggregatedTrades = createSelector(
+  [selectAccount],
+  createTracking(
+    'selectAggregatedTrades',
+    (account) => account?.aggregatedTrades ?? DEFAULT_AGGREGATED_TRADES,
+  ),
 )
 
 export const selectMarginMode = createSelector(

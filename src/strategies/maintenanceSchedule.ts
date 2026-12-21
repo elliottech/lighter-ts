@@ -1,5 +1,5 @@
 import type { Env } from '..'
-import { getMaintenanceKeysOf } from '../lib/env'
+import { getMaintenanceKeys } from '../lib/translationKeys'
 
 const FETCH_TIMEOUT_MS = 10_000
 
@@ -19,7 +19,7 @@ export const parseMaintenanceSchedule = (
   settings: Record<string, unknown>,
   env: Env,
 ): MaintenanceSchedule => {
-  const keys = getMaintenanceKeysOf(env)
+  const keys = getMaintenanceKeys(env)
   const timer = stringOf(settings[keys.timer])
   const startsAt = timer ? new Date(timer).getTime() : Number.NaN
   return {

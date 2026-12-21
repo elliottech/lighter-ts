@@ -54,6 +54,7 @@ mutates these objects in place. It is the only thing that should write to them.
 | `persistence.ts` | Key/value storage backing user preferences | No-op; reads return `null` |
 | `errorReporting.ts` | `captureException` | No-op returning `''` |
 | `errorToast.ts` | `showToastFromError` — surfaces API errors in the host's toast UI | No-op |
+| `toast.ts` | `toast.success` / `warning` / `error` — shows a text toast in the host's toast UI | No-op |
 
 ## Notes
 

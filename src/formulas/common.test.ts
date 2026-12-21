@@ -22,19 +22,27 @@ describe('computeCloseAllPositionPrice', () => {
     expect(computeCloseAllPositionPrice(false, 1, 100, 100)?.price).toBe(101)
   })
 
-  it('flags a long close whose price is more than 5% under the mark price', () => {
+  it('flags a long close whose best bid is more than 5% under the mark price', () => {
     const result = computeCloseAllPositionPrice(true, 1, 60, 100)
     expect(result?.price).toBeCloseTo(59.4)
     expect(result?.isFarFromMarkPrice).toBe(true)
   })
 
-  it('flags a short close whose price is more than 5% over the mark price', () => {
+  it('flags a short close whose best ask is more than 5% over the mark price', () => {
     expect(computeCloseAllPositionPrice(false, 1, 140, 100)?.isFarFromMarkPrice).toBe(true)
   })
 
-  it('flags a close whose own slippage reaches past 5% of the mark price', () => {
-    expect(computeCloseAllPositionPrice(true, 10, 100, 100)?.isFarFromMarkPrice).toBe(true)
-  })
+  it.each([5, 10])(
+    'does not flag a close on a book near the mark price at a max slippage of %i percent',
+    (maxSlippage) => {
+      expect(
+        computeCloseAllPositionPrice(true, maxSlippage, 45745.4, 45749.4)?.isFarFromMarkPrice,
+      ).toBe(false)
+      expect(
+        computeCloseAllPositionPrice(false, maxSlippage, 45749.4, 45745.4)?.isFarFromMarkPrice,
+      ).toBe(false)
+    },
+  )
 
   it('flags a close that has a book price but no mark price', () => {
     expect(computeCloseAllPositionPrice(true, 1, 100, null)).toEqual({

@@ -2,7 +2,7 @@ import type { AccountLimits } from 'zklighter-perps'
 import type { StateCreator } from 'zustand'
 
 import type { OrderType } from '../../types/order'
-import type { ExtendedUserTier, UserTier } from '../../types/user-tiers'
+import type { AccountUserTier } from '../../types/user-tiers'
 import { RouteType } from '../types'
 
 export type AccountExistence =
@@ -33,8 +33,8 @@ export interface UserSlice {
   l1Address: string
   l1Initialized: boolean
   accountExistence: AccountExistence
-  userTier: UserTier
-  userTierName: ExtendedUserTier
+  userTier: AccountUserTier
+  userTierName: AccountUserTier
   userTierLastUpdate: number | null
   accountLimits: AccountLimits | null
   proof: {

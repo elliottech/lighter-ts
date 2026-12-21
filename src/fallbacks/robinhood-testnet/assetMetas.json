@@ -71,7 +71,7 @@
       "min_withdrawal_amount": "0.020000",
       "margin_mode": "disabled",
       "price_decimals": 6,
-      "display_price_decimals": 6,
+      "display_price_decimals": 7,
       "l1_address": "0xfe3e97F84DDa1b88e4925D5a80e2454b709F8E59",
       "loan_to_value": "0.0000",
       "liquidation_threshold": "0.0000",
@@ -79,7 +79,7 @@
       "liquidation_fee": "0.000000",
       "global_supply_cap": "0.000000",
       "user_supply_cap": "0.000000",
-      "multiplier": "1.000000000000000000"
+      "multiplier": "1.003677949694929911"
     },
     {
       "asset_id": 5,

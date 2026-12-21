@@ -34,7 +34,7 @@ initCommonPackage({
   signers, getApiKeyIndex, getPlatform, generateClientOrderIndex, isRegistered,
   rpcToken,
   // host-side plumbing
-  websocketConfigParam, captureException, showToastFromError,
+  websocketConfigParam, captureException, showToastFromError, toast,
 })
 ```
 

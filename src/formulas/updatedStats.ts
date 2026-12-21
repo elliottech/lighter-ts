@@ -4,7 +4,7 @@ import type { FeePercentages } from '../store/selectors/fees'
 import type { AssetBalance, OrderbookItem, Position } from '../store/types'
 import type { OrderBookDetail } from '../types/compatibility'
 import { OrderType } from '../types/order'
-import type { ExtendedUserTier } from '../types/user-tiers'
+import type { AccountUserTier } from '../types/user-tiers'
 import { isMarketSpot } from '../utils/common'
 import { type FeeTierConfigs, getFeePercentageFromTier } from '../utils/fees'
 import { floorNumber, roundNumber } from '../utils/precision'
@@ -212,7 +212,7 @@ const getMaxReduceOnlyValue = (position: Position | undefined, isShort: boolean)
 // untill either liquidity runs out or there's not enough margin
 
 export const getMaxMatchableBaseAmount = (
-  userTier: ExtendedUserTier,
+  userTier: AccountUserTier,
   market: Pick<OrderBookDetail, 'size_decimals'>,
   markPrice: number,
   orders: OrderbookItem[],
@@ -274,7 +274,7 @@ export const getMaxMatchableBaseAmount = (
 }
 
 export const computePerpsSliderMaxBaseAmount = (
-  userTier: ExtendedUserTier,
+  userTier: AccountUserTier,
   currentMarket: OrderBookDetail,
   reduceOnly: boolean,
   orderBookOrders: OrderbookItem[],

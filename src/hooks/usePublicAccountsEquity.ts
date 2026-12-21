@@ -34,6 +34,7 @@ export type PublicAccountEquity = {
 export type PoolMetadataResult = {
   pool: PublicPoolMetadata | null | undefined
   isPending: boolean
+  isError: boolean
 }
 
 export const computeAccountStakingParts = (
@@ -190,6 +191,25 @@ export const computePublicAccountEquity = (
   }
 }
 
+export const usePoolMetadataQueries = (poolIndexes: number[]): PoolMetadataResult[] =>
+  useQueries({
+    queries: poolIndexes.map((poolIndex) => ({
+      queryKey: ['accountPoolMetadata', poolIndex],
+      queryFn: () => fetchPoolMetadata(poolIndex),
+      staleTime: POOL_METADATA_REFRESH_INTERVAL_MS,
+      refetchInterval: POOL_METADATA_REFRESH_INTERVAL_MS,
+      retry: 1,
+    })),
+    combine: (results) =>
+      results.map(
+        ({ data, isPending, isError }): PoolMetadataResult => ({
+          pool: data,
+          isPending,
+          isError,
+        }),
+      ),
+  })
+
 export const usePublicAccountsEquity = (accounts: DetailedAccount[]) => {
   const protocolStakingPoolListQuery = useProtocolStakingPoolListQuery()
   const assetIndexPrices = useLighterStore(selectAssetIndexPrices)
@@ -207,17 +227,7 @@ export const usePublicAccountsEquity = (accounts: DetailedAccount[]) => {
     [accounts, stakingPoolIndex],
   )
 
-  const poolResults = useQueries({
-    queries: poolIndexes.map((poolIndex) => ({
-      queryKey: ['accountPoolMetadata', poolIndex],
-      queryFn: () => fetchPoolMetadata(poolIndex),
-      staleTime: POOL_METADATA_REFRESH_INTERVAL_MS,
-      refetchInterval: POOL_METADATA_REFRESH_INTERVAL_MS,
-      retry: 1,
-    })),
-    combine: (results) =>
-      results.map(({ data, isPending }): PoolMetadataResult => ({ pool: data, isPending })),
-  })
+  const poolResults = usePoolMetadataQueries(poolIndexes)
 
   return useMemo(() => {
     if (isStakingPoolListPending) {
@@ -230,7 +240,10 @@ export const usePublicAccountsEquity = (accounts: DetailedAccount[]) => {
       poolIndexes
         .map(
           (poolIndex, index) =>
-            [poolIndex, poolResults[index] ?? { pool: undefined, isPending: true }] as const,
+            [
+              poolIndex,
+              poolResults[index] ?? { pool: undefined, isPending: true, isError: false },
+            ] as const,
         )
         .filter(([poolIndex]) => !stakingPoolIndexes.has(poolIndex)),
     )

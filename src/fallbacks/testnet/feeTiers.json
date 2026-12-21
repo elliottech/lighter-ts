@@ -13,7 +13,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium",
+      "name": "advanced",
       "level": 2,
       "maker_fee_ticks": 40,
       "taker_fee_ticks": 280,
@@ -25,7 +25,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium_1",
+      "name": "advanced_1",
       "level": 2,
       "maker_fee_ticks": 39,
       "taker_fee_ticks": 273,
@@ -37,7 +37,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium_2",
+      "name": "advanced_2",
       "level": 2,
       "maker_fee_ticks": 38,
       "taker_fee_ticks": 266,
@@ -49,7 +49,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium_3",
+      "name": "advanced_3",
       "level": 2,
       "maker_fee_ticks": 36,
       "taker_fee_ticks": 252,
@@ -61,7 +61,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium_4",
+      "name": "advanced_4",
       "level": 2,
       "maker_fee_ticks": 34,
       "taker_fee_ticks": 238,
@@ -73,7 +73,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium_5",
+      "name": "advanced_5",
       "level": 2,
       "maker_fee_ticks": 32,
       "taker_fee_ticks": 224,
@@ -85,7 +85,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium_6",
+      "name": "advanced_6",
       "level": 2,
       "maker_fee_ticks": 30,
       "taker_fee_ticks": 210,
@@ -97,7 +97,7 @@
       "max_sub_accounts": 8
     },
     {
-      "name": "premium_7",
+      "name": "advanced_7",
       "level": 2,
       "maker_fee_ticks": 28,
       "taker_fee_ticks": 196,
@@ -111,8 +111,8 @@
     {
       "name": "plus",
       "level": 4,
-      "maker_fee_ticks": 50,
-      "taker_fee_ticks": 50,
+      "maker_fee_ticks": 40,
+      "taker_fee_ticks": 100,
       "required_lit_stakes": 0,
       "required_volume": 0,
       "twap_fee_ticks": 0,
@@ -122,7 +122,7 @@
     },
     {
       "name": "kubwallet",
-      "level": 5,
+      "level": 6,
       "maker_fee_ticks": 600,
       "taker_fee_ticks": 600,
       "required_lit_stakes": 0,
@@ -131,6 +131,30 @@
       "taker_latency_ms": 300,
       "send_tx_rate_limit": 4000,
       "max_sub_accounts": 8
+    },
+    {
+      "name": "mm-base",
+      "level": 7,
+      "maker_fee_ticks": 50,
+      "taker_fee_ticks": 50,
+      "required_lit_stakes": 0,
+      "required_volume": 0,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 300,
+      "send_tx_rate_limit": 4000,
+      "max_sub_accounts": 64
+    },
+    {
+      "name": "mm-vip",
+      "level": 8,
+      "maker_fee_ticks": 30,
+      "taker_fee_ticks": 30,
+      "required_lit_stakes": 0,
+      "required_volume": 0,
+      "twap_fee_ticks": 0,
+      "taker_latency_ms": 140,
+      "send_tx_rate_limit": 72000,
+      "max_sub_accounts": 64
     }
   ],
   "bo_tiers": [

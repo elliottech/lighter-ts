@@ -25,8 +25,8 @@
       "max_sub_accounts": 16
     },
     {
-      "name": "premium",
-      "level": 3,
+      "name": "advanced",
+      "level": 10,
       "maker_fee_ticks": 120,
       "taker_fee_ticks": 350,
       "required_lit_stakes": 0,
@@ -37,8 +37,8 @@
       "max_sub_accounts": 64
     },
     {
-      "name": "premium_1",
-      "level": 3,
+      "name": "advanced_1",
+      "level": 10,
       "maker_fee_ticks": 117,
       "taker_fee_ticks": 341,
       "required_lit_stakes": 0,
@@ -49,8 +49,8 @@
       "max_sub_accounts": 64
     },
     {
-      "name": "premium_2",
-      "level": 3,
+      "name": "advanced_2",
+      "level": 10,
       "maker_fee_ticks": 114,
       "taker_fee_ticks": 333,
       "required_lit_stakes": 0,
@@ -61,8 +61,8 @@
       "max_sub_accounts": 64
     },
     {
-      "name": "premium_3",
-      "level": 3,
+      "name": "advanced_3",
+      "level": 10,
       "maker_fee_ticks": 108,
       "taker_fee_ticks": 315,
       "required_lit_stakes": 0,
@@ -73,8 +73,8 @@
       "max_sub_accounts": 64
     },
     {
-      "name": "premium_4",
-      "level": 3,
+      "name": "advanced_4",
+      "level": 10,
       "maker_fee_ticks": 102,
       "taker_fee_ticks": 298,
       "required_lit_stakes": 0,
@@ -85,8 +85,8 @@
       "max_sub_accounts": 64
     },
     {
-      "name": "premium_5",
-      "level": 3,
+      "name": "advanced_5",
+      "level": 10,
       "maker_fee_ticks": 96,
       "taker_fee_ticks": 280,
       "required_lit_stakes": 0,
@@ -97,8 +97,8 @@
       "max_sub_accounts": 64
     },
     {
-      "name": "premium_6",
-      "level": 3,
+      "name": "advanced_6",
+      "level": 10,
       "maker_fee_ticks": 84,
       "taker_fee_ticks": 245,
       "required_lit_stakes": 0,

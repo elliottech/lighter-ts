@@ -1,5 +1,5 @@
 import { type PaidActionFeeConfig, getPaidActionIntegratorFees } from './paidActionFees'
-import type { UserTier } from '../types/user-tiers'
+import type { AccountUserTier } from '../types/user-tiers'
 
 interface PaidActionFeeApproval {
   isBlocked: boolean
@@ -31,7 +31,7 @@ const isPaidActionFeeBlocked = ({ isBlocked, isQRLogin, isApproved }: PaidAction
  * attach site.
  */
 export const getPaidActionFees = (
-  userTier: UserTier,
+  userTier: AccountUserTier,
   config: PaidActionFeeConfig,
   approval: PaidActionFeeApproval,
 ) =>

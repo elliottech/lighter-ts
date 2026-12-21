@@ -32,6 +32,9 @@ const SIGNER_KEY_REJECTION_CODES = new Set([
   API_KEY_IP_NOT_ALLOWED_CODE,
 ])
 
+export const isSignerKeyRejectionCode = (code: number): boolean =>
+  SIGNER_KEY_REJECTION_CODES.has(code)
+
 const readErrorCode = async (response: Response): Promise<number | undefined> => {
   const body = (await response
     .clone()

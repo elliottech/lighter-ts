@@ -16,13 +16,20 @@ import { StrategyOrderKind } from '../types/StrategyOrderKind'
 import { TxTypes } from '../types/user'
 import { hasCodegenResponse, parseErrorFromCodegen } from '../utils/parseErrorFromCodegen'
 import { parseRequestBodyToFormData } from '../utils/parseRequestBodyToFormData'
+import { useWsSubStore } from '../ws-sub-store/useWsSubStore'
 import { subscribeToAccountTx, unsubscribeToAccountTx } from '../ws-sub-store/utils'
+import {
+  isWsTxDisconnectedError,
+  isWsTxNotSentError,
+  sendTxBatchViaWs,
+} from '../ws-sub-store/wsTxClient'
 import { getNonce } from './getNonce'
 import {
   INVALID_NONCE_CODE,
   MAX_NONCE_RETRIES,
   TxTimeoutError,
   checkTxStatus,
+  enqueueWsSignAndDispatch,
   handleTxError,
   lookupTxWithRetry,
   sendWithNonceRetry,
@@ -154,7 +161,21 @@ const sendOrderBatch = (txInfos: string[], txHashes: string[], txTypes: TxTypes[
   const txResponseByHash: Record<string, Tx | Error> = {}
 
   return new Promise<(Tx | Error)[]>((resolve, reject) => {
-    const timeoutId = setTimeout(async () => {
+    let settled = false
+    let lookupStarted = false
+
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeoutId)
+      unsubscribeToAccountTx(callback)
+      fn()
+    }
+
+    const settleMissingLegsByLookup = async () => {
+      if (settled || lookupStarted) return
+      lookupStarted = true
+      clearTimeout(timeoutId)
       unsubscribeToAccountTx(callback)
       // Look the missing legs up in parallel, so the batch waits for one leg's
       // lookups at most rather than for every leg's in turn.
@@ -177,7 +198,11 @@ const sendOrderBatch = (txInfos: string[], txHashes: string[], txTypes: TxTypes[
         }),
       )
 
-      resolve(txHashes.map((hash) => txResponseByHash[hash]!))
+      finish(() => resolve(txHashes.map((hash) => txResponseByHash[hash]!)))
+    }
+
+    const timeoutId = setTimeout(() => {
+      void settleMissingLegsByLookup()
     }, TX_TIMEOUT)
 
     const callback = (tx: Tx) => {
@@ -197,37 +222,59 @@ const sendOrderBatch = (txInfos: string[], txHashes: string[], txTypes: TxTypes[
       }
 
       if (remainingTxHashes.size === 0) {
-        clearTimeout(timeoutId)
-        unsubscribeToAccountTx(callback)
-        resolve(txHashes.map((hash) => txResponseByHash[hash]!))
+        finish(() => resolve(txHashes.map((hash) => txResponseByHash[hash]!)))
       }
     }
 
     subscribeToAccountTx(callback)
 
-    const params = { tx_infos: txInfoStr, tx_types: txTypeStr }
+    const sendBatchRest = () => {
+      const params = { tx_infos: txInfoStr, tx_types: txTypeStr }
 
-    apis.transactionApi
-      .sendTxBatch(params, { body: parseRequestBodyToFormData(params) })
-      .catch((e) => {
-        // Without a response the batch may still have reached the server, so
-        // the by-hash lookups after TX_TIMEOUT settle each leg instead.
-        if (!hasCodegenResponse(e)) return
+      apis.transactionApi
+        .sendTxBatch(params, { body: parseRequestBodyToFormData(params) })
+        .catch((e) => {
+          // Without a response the batch may still have reached the server, so
+          // the by-hash lookups after TX_TIMEOUT settle each leg instead.
+          if (settled || !hasCodegenResponse(e)) return
 
-        clearTimeout(timeoutId)
-        unsubscribeToAccountTx(callback)
-
-        return parseErrorFromCodegen(e)
-          .then(({ message, code }) => {
-            const error = handleTxError(new ApiError(message, code), txHashesStr, {
-              message,
+          return parseErrorFromCodegen(e)
+            .then(({ message, code }) => {
+              const error = handleTxError(new ApiError(message, code), txHashesStr, {
+                message,
+              })
+              finish(() => reject(error))
             })
-            reject(error)
-          })
-          .catch((e) => {
-            reject(e)
-          })
-      })
+            .catch((err) => {
+              finish(() => reject(err))
+            })
+        })
+    }
+
+    const ws = transactionConfig.sendTxTransport === 'ws' ? useWsSubStore.getState().ws : null
+    if (!ws) {
+      sendBatchRest()
+      return
+    }
+
+    sendTxBatchViaWs(ws, txTypeStr, txInfoStr).catch((e: unknown) => {
+      if (settled) return
+      if (isWsTxNotSentError(e)) {
+        sendBatchRest()
+        return
+      }
+      if (isWsTxDisconnectedError(e)) {
+        void settleMissingLegsByLookup()
+        return
+      }
+      if (e instanceof ApiError) {
+        if (e.code !== undefined) transactionConfig.onWsTxRejected?.(e.code)
+        const error = handleTxError(e, txHashesStr, { message: e.message })
+        finish(() => reject(error))
+        return
+      }
+      finish(() => reject(e))
+    })
   })
 }
 
@@ -240,10 +287,11 @@ export const createOrderBatch = async (
   requests: OrderParams[],
 ): Promise<(Tx | Error)[]> => {
   for (let attempt = 0; ; attempt++) {
-    const { txInfos, txHashes, txTypes } = await signOrderBatch(accountIndex, requests)
-
     try {
-      return await sendOrderBatch(txInfos, txHashes, txTypes)
+      return await enqueueWsSignAndDispatch(accountIndex, async () => {
+        const { txInfos, txHashes, txTypes } = await signOrderBatch(accountIndex, requests)
+        return { execution: sendOrderBatch(txInfos, txHashes, txTypes) }
+      })
     } catch (e) {
       const isInvalidNonce = e instanceof ApiError && e.code === INVALID_NONCE_CODE
       if (!transactionConfig.skipNonce || !isInvalidNonce || attempt >= MAX_NONCE_RETRIES) {

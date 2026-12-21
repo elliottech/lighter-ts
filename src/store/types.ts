@@ -1,4 +1,5 @@
 import {
+  type AggregatedTrade as CodegenedAggregatedTrade,
   type PublicPoolInfo as CodegenPublicPoolInfo,
   type PositionFunding as CodegenedPositionFunding,
   type PublicPoolShare as CodegenedPublicPoolShare,
@@ -45,6 +46,7 @@ export type PoolInfo = WsPoolInfo
 export type Tx = WsTx
 export type Account = {
   trades?: Record<string, Trade[]>
+  aggregatedTrades?: Record<string, AggregatedTrade>
   positions?: Record<string, Position>
   boPositions?: Record<string, BOPosition>
   assetBalances?: Record<string, AssetBalance>
@@ -135,6 +137,31 @@ export type PositionFunding = Omit<
   change: number
   rate: number
   position_size: number
+}
+
+export type AggregatedTrade = Omit<
+  CodegenedAggregatedTrade,
+  | 'size'
+  | 'usd_amount'
+  | 'closed_size'
+  | 'closed_usd_amount'
+  | 'pnl'
+  | 'average_price'
+  | 'fee'
+  | 'integrator_fee'
+  | 'position_size_before'
+  | 'entry_quote_before'
+> & {
+  size: number
+  usd_amount: number
+  closed_size: number | null
+  closed_usd_amount: number | null
+  pnl: number | null
+  average_price: number
+  fee: number
+  integrator_fee: number
+  position_size_before: number
+  entry_quote_before: number
 }
 
 export type Liquidation = Omit<CodegenedLiquidation, 'info'> & {

@@ -1,4 +1,4 @@
-import type { StrategyRecord } from '../engine/types'
+import { isTwapEngineKind, type StrategyRecord } from '../engine/types'
 import type { MainToWorker } from './protocol'
 
 /** The record of a strategy starting from nothing, as the frontends build it. */
@@ -18,7 +18,7 @@ export const freshStrategyRecord = ({
     filledBaseAmount: 0,
     filledQuoteAmount: 0,
     makerBaseAmount: 0,
-    ...(strategyKind === 'advanced-twap' ? { failedBaseAmount: 0, consumedSlices: 0 } : {}),
+    ...(isTwapEngineKind(strategyKind) ? { failedBaseAmount: 0, consumedSlices: 0 } : {}),
     nextActionAt: null,
   },
   workingOrders: {},

@@ -11,7 +11,7 @@ import type {
   StrategiesServerUpdate,
 } from '../wsProtocol'
 
-const STRATEGY_KINDS: readonly StrategyKind[] = ['advanced-twap', 'chase-limit', 'iceberg']
+const STRATEGY_KINDS: readonly StrategyKind[] = ['advanced-twap', 'burst', 'chase-limit', 'iceberg']
 export const MAX_API_KEY_INDEX = 254
 // A semver version, which also makes it safe as a directory name.
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/

@@ -740,7 +740,7 @@ describe('IcebergEngine prices', () => {
 
   it('caps the buy tail market order at index × (1 + slippage) when the ask runs away', async () => {
     marketData.bestAskPrice = 5000
-    makeEngine(makePricedConfig(), tailResume).start()
+    makeEngine(makePricedConfig({ limitPrice: 10_000 }), tailResume).start()
     await flush()
 
     expect(marketOrders()[0]).toMatchObject({ baseAmount: 50, price: 10300 })
@@ -757,7 +757,7 @@ describe('IcebergEngine prices', () => {
   it('the tail band follows the index', async () => {
     marketData.bestAskPrice = 5000
     marketData.indexPrice = 101
-    makeEngine(makePricedConfig(), tailResume).start()
+    makeEngine(makePricedConfig({ limitPrice: 10_000 }), tailResume).start()
     await flush()
 
     expect(marketOrders()[0]).toMatchObject({ price: 10403 })
@@ -778,5 +778,82 @@ describe('IcebergEngine prices', () => {
     await flush()
 
     expect(marketOrders()).toHaveLength(1)
+  })
+
+  it('buy with a low limit price never sends market orders when chunks fall below min slice size', async () => {
+    const engine = makeEngine(
+      makePricedConfig({
+        isAsk: 0,
+        totalSize: 100,
+        restingChunkBaseAmount: 1,
+        limitPrice: 9,
+      }),
+    )
+    engine.start()
+    await flush()
+    clock.fireNext()
+    await flush()
+
+    expect(orderClient.submitInputs).toHaveLength(0)
+    expect(engine.getProgress().status).toBe('running')
+    expect(clock.pendingCount()).toBe(1)
+  })
+
+  it('skips the buy tail market order while best ask is above limitPrice and sends it once the book returns', async () => {
+    marketData.bestAskPrice = 100.5
+    const engine = makeEngine(makePricedConfig({ isAsk: 0, limitPrice: 95 }), tailResume)
+    engine.start()
+    await flush()
+
+    expect(marketOrders()).toHaveLength(0)
+    expect(engine.getProgress().status).toBe('running')
+    expect(clock.pendingCount()).toBe(1)
+
+    marketData.bestAskPrice = 95
+    marketData.bestBidPrice = 94.5
+    marketData.indexPrice = 95
+    clock.fireNext()
+    await flush()
+
+    expect(marketOrders()).toHaveLength(1)
+    expect(marketOrders()[0]).toMatchObject({ baseAmount: 50, price: 9500 })
+  })
+
+  it('skips the sell tail market order while best bid is below limitPrice and sends it once the book returns', async () => {
+    marketData.bestBidPrice = 99.5
+    const engine = makeEngine(makePricedConfig({ isAsk: 1, limitPrice: 105 }), tailResume)
+    engine.start()
+    await flush()
+
+    expect(marketOrders()).toHaveLength(0)
+    expect(engine.getProgress().status).toBe('running')
+    expect(clock.pendingCount()).toBe(1)
+
+    marketData.bestBidPrice = 105
+    marketData.bestAskPrice = 105.5
+    marketData.indexPrice = 105
+    clock.fireNext()
+    await flush()
+
+    expect(marketOrders()).toHaveLength(1)
+    expect(marketOrders()[0]).toMatchObject({ baseAmount: 50, price: 10500 })
+  })
+
+  it('caps the buy tail market order at limitPrice when the slippage band would cross above it', async () => {
+    marketData.bestAskPrice = 100
+    makeEngine(makePricedConfig({ isAsk: 0, limitPrice: 101 }), tailResume).start()
+    await flush()
+
+    expect(marketOrders()).toHaveLength(1)
+    expect(marketOrders()[0]).toMatchObject({ baseAmount: 50, price: 10100 })
+  })
+
+  it('floors the sell tail market order at limitPrice when the slippage band would cross below it', async () => {
+    marketData.bestBidPrice = 100
+    makeEngine(makePricedConfig({ isAsk: 1, limitPrice: 99 }), tailResume).start()
+    await flush()
+
+    expect(marketOrders()).toHaveLength(1)
+    expect(marketOrders()[0]).toMatchObject({ baseAmount: 50, price: 9900 })
   })
 })

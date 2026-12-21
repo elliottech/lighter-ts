@@ -17,6 +17,7 @@ export const DOWNTIME_START_GRACE_MS = 5 * 60_000
 
 const STRATEGY_PUSH_LABELS: Record<StrategyKind, string> = {
   'advanced-twap': 'TWAP',
+  burst: 'Burst',
   'chase-limit': 'Chase Limit',
   iceberg: 'Iceberg',
 }

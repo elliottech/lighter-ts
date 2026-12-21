@@ -886,7 +886,7 @@ __metadata:
     lodash-es: ">=4.18.1"
     react: ">=19.1.0 <20"
     viem: ">=2.21.55"
-    zklighter-perps: ">=1.0.373"
+    zklighter-perps: ">=1.0.383"
     zod: ">=4.4.3"
     zustand: ">=5.0.13"
   bin:

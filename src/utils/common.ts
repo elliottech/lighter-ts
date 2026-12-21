@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 
 import { AccountAccountTypeEnum } from 'zklighter-perps'
-import { getEnvKeyPrefix } from '../lib/env'
+import { getMaintenanceKeys } from '../lib/translationKeys'
 import type { OrderBookDetail, SpotOrderBookDetail } from '../types/compatibility'
 import { OrderType } from '../types/order'
 
@@ -102,7 +102,7 @@ export const convertBaseToFloat = (value: string | number, decimals: number) =>
 export const PUBLIC_POOL_APR_MIN_TVL = 1000
 
 export const isMaintenanceMode = (t: TFunction, key?: string) => {
-  const maintenanceScheduledBody = t(key ?? 'maintenance_scheduled_body', {
+  const maintenanceScheduledBody = t(key ?? getMaintenanceKeys().body, {
     defaultValue: '',
     lng: 'en',
     ns: 'settings',
@@ -111,7 +111,7 @@ export const isMaintenanceMode = (t: TFunction, key?: string) => {
 }
 
 export const isPublicPoolMaintenanceMode = (t: TFunction) => {
-  const publicPoolMaintenanceScheduledBody = t(`${getEnvKeyPrefix()}public_pool_maintenance_body`, {
+  const publicPoolMaintenanceScheduledBody = t(getMaintenanceKeys().publicPoolBody, {
     defaultValue: '',
     lng: 'en',
     ns: 'settings',

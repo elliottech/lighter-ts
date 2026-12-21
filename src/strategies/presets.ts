@@ -1,4 +1,4 @@
-import type { UserTier } from '../types/user-tiers'
+import type { AccountUserTier } from '../types/user-tiers'
 
 export const ADVANCED_TWAP_PRESET = {
   /** Per-slice size jitter as a fraction (0.30 ≙ ±30%). */
@@ -70,9 +70,9 @@ export const STRATEGY_PLUS_TIER_REQUIRED = 'strategy_plus_tier_required'
 
 /** How many strategies an account of this tier may run at once. */
 export const getRunningStrategiesLimit = (
-  userTier: UserTier | undefined,
+  userTier: AccountUserTier | undefined,
 ): { max: number; isStandard: boolean } => {
-  const isStandard = !userTier || userTier === 'standard'
+  const isStandard = userTier !== 'plus' && userTier !== 'premium'
   return {
     max: isStandard ? STANDARD_MAX_CONCURRENT_STRATEGIES : MAX_CONCURRENT_STRATEGIES,
     isStandard,

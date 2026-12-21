@@ -1,5 +1,7 @@
+import type { PerpsOrderBookDetail, SpotOrderBookDetail } from '../../types/compatibility'
 import type { PriceSnapshot } from './protocol'
-import { describe, expect, it, vi } from 'vitest'
+import { useLighterStore } from '../..'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeClock } from '../engine/testUtils'
 import { WorkerMarketData } from './WorkerMarketData'
@@ -22,6 +24,45 @@ const snapshot = (marketId: number, overrides: Partial<PriceSnapshot> = {}): Pri
 })
 
 describe('WorkerMarketData', () => {
+  beforeEach(() => {
+    useLighterStore.setState(useLighterStore.getInitialState(), true)
+    orderBookDetails.mockReset()
+  })
+
+  it('seeds spot and perps market metas into the store and market map without REST', () => {
+    const md = new WorkerMarketData(new FakeClock())
+    const perpsMeta = {
+      market_id: 1,
+      symbol: 'BTC',
+      supported_size_decimals: 4,
+      supported_price_decimals: 1,
+      supported_quote_decimals: 6,
+      min_base_amount: '0.001',
+      min_quote_amount: '10',
+    } as PerpsOrderBookDetail
+    const spotMeta = {
+      market_id: 2048,
+      symbol: 'ETH/USDC',
+      supported_size_decimals: 4,
+      supported_price_decimals: 2,
+      supported_quote_decimals: 6,
+      min_base_amount: '0.01',
+      min_quote_amount: '10',
+    } as SpotOrderBookDetail
+
+    md.seedMarketMetas({ '2048': spotMeta }, { '1': perpsMeta })
+
+    expect(orderBookDetails).not.toHaveBeenCalled()
+    expect(md.hasMarket(1)).toBe(true)
+    expect(md.hasMarket(2048)).toBe(true)
+    expect(md.hasMarket(999)).toBe(false)
+    const state = useLighterStore.getState()
+    expect(state.perpsOrderBookMetas['1']).toBe(perpsMeta)
+    expect(state.spotOrderBookMetas['2048']).toBe(spotMeta)
+    expect(state.orderBookMetasLoaded).toBe(true)
+    expect(state.assetMetasLoaded).toBe(true)
+  })
+
   it('treats a zero or non-finite price, as an empty book side sends, as missing', () => {
     const md = new WorkerMarketData(new FakeClock())
     md.applyPrice(

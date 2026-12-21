@@ -221,19 +221,27 @@ export class StrategyWorker {
     this.refusePoolAccounts = refusePoolAccounts
     this.limitRunningStrategies = limitRunningStrategies
 
+    this.marketData = new WorkerMarketData(clock, makeIsWorkerPriceFeedLive(strategyWorkerConfig))
+
     const authReceived = new Promise<WorkerAuthMessage>((resolve) => {
       this.receiveAuth = resolve
     })
     this.authenticated = signersReady
       .then(() => authReceived)
       .then(async (auth) => {
+        if (auth.seed?.spotOrderBookMetas && auth.seed?.perpsOrderBookMetas) {
+          this.marketData.seedMarketMetas(
+            auth.seed.spotOrderBookMetas,
+            auth.seed.perpsOrderBookMetas,
+          )
+        }
         const accountIndex = await authenticateWorker(auth.signer, {
           verifyKey: onSignerRejected !== undefined,
           checkRestrictions: checkKeyRestrictions,
         })
         this.isPoolAccount =
           auth.isPoolAccount || (refusePoolAccounts && (await fetchIsPoolAccount(accountIndex)))
-        await initWorkerAccountFees(accountIndex, this.isPoolAccount)
+        await initWorkerAccountFees(accountIndex, this.isPoolAccount, auth.seed)
         return accountIndex
       })
     // The main thread reports init failures (once per distinct error); the
@@ -253,7 +261,6 @@ export class StrategyWorker {
       },
     )
 
-    this.marketData = new WorkerMarketData(clock, makeIsWorkerPriceFeedLive(strategyWorkerConfig))
     configureWorkerIdle({
       isBusy: this.hasWork,
       onIdle: () => post({ kind: 'idle' }),

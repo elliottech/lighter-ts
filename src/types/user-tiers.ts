@@ -2,6 +2,8 @@ import type { FeeTiers, UserFeeTier } from 'zklighter-perps'
 
 export type UserTier = 'standard' | 'premium' | 'plus' | null
 
+export type AccountUserTier = string | null
+
 export type ExtendedUserTier =
   | UserTier
   | 'premium_1'

@@ -23,6 +23,7 @@ export function createEngine(
 ): StrategyEngine {
   switch (kind) {
     case 'advanced-twap':
+    case 'burst':
       return new AdvancedTwapEngine(
         config as AdvancedTwapConfig,
         deps,

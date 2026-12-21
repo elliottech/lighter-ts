@@ -1,7 +1,7 @@
-import { AccountAccountTypeEnum } from 'zklighter-perps'
+import { AccountAccountTypeEnum, type SystemConfig } from 'zklighter-perps'
 import {
   type IntegratorFees,
-  type UserTier,
+  type AccountUserTier,
   apis,
   selectSystemConfig,
   selectUserTier,
@@ -13,18 +13,16 @@ import { normalizeApiTierName } from '../../utils/tierNaming'
 
 export const ACCOUNT_LIMITS_REFRESH_MS = 5 * 60_000
 
-const toUserTier = (userTier: string): UserTier => {
-  const normalized = normalizeApiTierName(userTier)
-  return normalized === 'premium' || normalized === 'plus' ? normalized : 'standard'
-}
-
 // Mirrors `useInitAccountLimits`: pools and the insurance fund are premium.
-const loadUserTier = async (accountIndex: number, isPoolAccount: boolean): Promise<UserTier> => {
+const loadUserTier = async (
+  accountIndex: number,
+  isPoolAccount: boolean,
+): Promise<AccountUserTier> => {
   if (isPoolAccount) return 'premium'
   const accountLimits = await apis.accountApi.accountLimits({
     account_index: accountIndex,
   })
-  return toUserTier(accountLimits.user_tier)
+  return normalizeApiTierName(accountLimits.user_tier) || null
 }
 
 // Mirrors `useIsPoolAccount`.
@@ -54,16 +52,26 @@ const refreshUserTier = (accountIndex: number): Promise<void> => {
     .catch(() => {})
 }
 
+export interface SeededAccountFees {
+  systemConfig?: SystemConfig
+  userTier?: AccountUserTier
+}
+
 // The worker store starts from the fallbacks (no tier, bundled system config);
 // the main thread's init hooks do not run here. The tier is refreshed for the
 // worker's lifetime so a mid-strategy change is billed like on main.
 export const initWorkerAccountFees = async (
   accountIndex: number,
   isPoolAccount: boolean,
+  seed?: SeededAccountFees,
 ): Promise<void> => {
   const [systemConfig, userTier] = await Promise.all([
-    apis.infoApi.systemConfig(),
-    loadUserTier(accountIndex, isPoolAccount),
+    seed?.systemConfig !== undefined ? seed.systemConfig : apis.infoApi.systemConfig(),
+    isPoolAccount
+      ? ('premium' as const)
+      : seed?.userTier !== undefined
+        ? seed.userTier
+        : loadUserTier(accountIndex, false),
   ])
   useLighterStore.setState({ systemConfig, userTier })
   refreshedAccountIndex = isPoolAccount ? null : accountIndex

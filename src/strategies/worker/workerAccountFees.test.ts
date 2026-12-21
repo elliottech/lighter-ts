@@ -61,6 +61,36 @@ describe('initWorkerAccountFees', () => {
     expect(useLighterStore.getState().userTier).toBe('standard')
   })
 
+  it('uses seeded systemConfig and userTier without fetching REST', async () => {
+    await initWorkerAccountFees(42, false, { systemConfig: venueConfig, userTier: 'standard' })
+    expect(systemConfig).not.toHaveBeenCalled()
+    expect(accountLimits).not.toHaveBeenCalled()
+    expect(useLighterStore.getState().systemConfig).toBe(venueConfig)
+    expect(useLighterStore.getState().userTier).toBe('standard')
+  })
+
+  it('falls back to REST only for fields missing from seed', async () => {
+    await initWorkerAccountFees(42, false, { systemConfig: venueConfig })
+    expect(systemConfig).not.toHaveBeenCalled()
+    expect(accountLimits).toHaveBeenCalledWith({ account_index: 42 })
+    expect(useLighterStore.getState().systemConfig).toBe(venueConfig)
+    expect(useLighterStore.getState().userTier).toBe('plus')
+  })
+
+  it('uses a seeded Robinhood Wallet tier without applying Standard fees', async () => {
+    await initWorkerAccountFees(42, false, { systemConfig: venueConfig, userTier: 'rh-wallet' })
+    expect(accountLimits).not.toHaveBeenCalled()
+    expect(useLighterStore.getState().userTier).toBe('rh-wallet')
+    expect(getStrategyIntegratorFees()).toBeUndefined()
+  })
+
+  it('bills a pool account as premium even when a non-premium userTier is seeded', async () => {
+    await initWorkerAccountFees(42, true, { systemConfig: venueConfig, userTier: 'standard' })
+    expect(systemConfig).not.toHaveBeenCalled()
+    expect(accountLimits).not.toHaveBeenCalled()
+    expect(useLighterStore.getState().userTier).toBe('premium')
+  })
+
   it('bills a pool account as premium, like main', async () => {
     await initWorkerAccountFees(42, true)
     expect(accountLimits).not.toHaveBeenCalled()
@@ -73,11 +103,22 @@ describe('initWorkerAccountFees', () => {
     ['premium', 'premium'],
     ['advanced', 'premium'],
     ['standard', 'standard'],
-    ['unknown', 'standard'],
+    ['unknown', 'unknown'],
+    ['rh-wallet', 'rh-wallet'],
   ])('maps %s to %s', async (apiTier, userTier) => {
     accountLimits.mockResolvedValue({ user_tier: apiTier })
     await initWorkerAccountFees(42, false)
     expect(useLighterStore.getState().userTier).toBe(userTier)
+  })
+
+  it('drops the Standard-only integrator fee after a refresh to Robinhood Wallet', async () => {
+    accountLimits.mockResolvedValueOnce({ user_tier: 'standard' })
+    await initWorkerAccountFees(42, false)
+    expect(getStrategyIntegratorFees()).toBeDefined()
+
+    accountLimits.mockResolvedValueOnce({ user_tier: 'rh-wallet' })
+    await refreshStrategyUserTier()
+    expect(getStrategyIntegratorFees()).toBeUndefined()
   })
 })
 

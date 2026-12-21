@@ -3,13 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LighterWs, { WS_CONNECT_TIMEOUT_MS } from './LighterWs'
 
 class FakeWebSocket {
+  static readonly CONNECTING = 0
+  static readonly OPEN = 1
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
   static last: FakeWebSocket | null = null
+  readyState = FakeWebSocket.CONNECTING
   binaryType = 'blob'
   onopen: (() => void) | null = null
   onclose: (() => void) | null = null
   onerror: (() => void) | null = null
   onmessage: ((e: unknown) => void) | null = null
-  close = vi.fn()
+  close = vi.fn(() => {
+    this.readyState = FakeWebSocket.CLOSED
+  })
   send = vi.fn()
 
   constructor(readonly url: string) {
@@ -47,6 +54,58 @@ describe('LighterWs', () => {
       onClose,
     })
     expect(socket().url).toBe('wss://example.test/stream?password=abc&encoding=json&readonly=true')
+  })
+
+  it('omits readonly=true when readonly is false', () => {
+    new LighterWs({
+      baseUrl: 'wss://example.test/stream',
+      encoding: 'json',
+      readonly: false,
+      auth: { token: 'tok' },
+      onOpen,
+      onClose,
+    })
+    expect(socket().url).toBe('wss://example.test/stream?encoding=json&auth=tok&server=auth')
+  })
+
+  it('reports isOpen() based on the underlying WebSocket readyState', () => {
+    const client = new LighterWs({
+      baseUrl: 'wss://example.test/stream',
+      encoding: 'json',
+      onOpen,
+      onClose,
+    })
+    expect(client.isOpen()).toBe(false)
+
+    socket().readyState = FakeWebSocket.OPEN
+    expect(client.isOpen()).toBe(true)
+
+    client.close()
+    expect(client.isOpen()).toBe(false)
+  })
+
+  it('embeds jsonapi/sendtx tx_info verbatim without rounding int64 order IDs', () => {
+    const client = new LighterWs({
+      baseUrl: 'wss://example.test/stream',
+      encoding: 'json',
+      readonly: false,
+      onOpen,
+      onClose,
+    })
+    const rawTxInfo = '{"AccountIndex":49,"OrderIndex":576742227508925044,"Sig":"abc"}'
+
+    client.sendMessage({
+      type: 'jsonapi/sendtx',
+      data: {
+        id: 'ws-tx-1',
+        tx_type: 15,
+        tx_info: rawTxInfo,
+      },
+    })
+
+    expect(socket().send).toHaveBeenCalledWith(
+      `{"type":"jsonapi/sendtx","data":{"id":"ws-tx-1","tx_type":15,"tx_info":${rawTxInfo}}}`,
+    )
   })
 
   it('reports an error before open as a close, once', () => {

@@ -29,8 +29,10 @@ import {
 import { apis } from '../lib/apis'
 import { errorReporting } from '../lib/errorReporting'
 import { isLivePointsEnabled } from '../lib/env'
+import { transactionConfig } from '../lib/transactionConfig'
 import { wsChannelReconnectTimeout } from '../lighter-ws/utils/wsChannelReconnectTimeout'
 import { type UpDownResolution, getUpDownCandleChannel } from './upDownPrice'
+import { failInFlightWsTxRequests } from './wsTxClient'
 
 export interface WsSubStore {
   marketId: number | null
@@ -194,6 +196,7 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
         encoding,
         auth: authToken,
         server: customServer ?? undefined,
+        readonly: transactionConfig.sendTxTransport !== 'ws',
         onOpen: (ws: LighterWsInterface) => {
           set({
             ws,
@@ -228,6 +231,7 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
           })
 
           failInFlightAgentExchanges()
+          failInFlightWsTxRequests()
           clearBufferedAccountUpdates()
           markOrderBookStale()
 
@@ -291,6 +295,7 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
       })
 
       failInFlightAgentExchanges()
+      failInFlightWsTxRequests()
       clearBufferedAccountUpdates()
       markOrderBookStale()
 
@@ -692,6 +697,7 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
               actions.subscribeChannel(MSG.SUBSCRIBE_ACCOUNT_ORDERS(newAccountIndex, t.token))
               actions.subscribeChannel(MSG.SUBSCRIBE_ACCOUNT_POSITIONS(newAccountIndex, t.token))
               actions.subscribeChannel(MSG.SUBSCRIBE_ACCOUNT_TRADES(newAccountIndex, t.token))
+              actions.subscribeChannel(MSG.SUBSCRIBE_ACCOUNT_AGGREGATED_TRADES(newAccountIndex))
               actions.subscribeChannel(MSG.SUBSCRIBE_ACCOUNT_NOTIFICATION(newAccountIndex, t.token))
               actions.subscribeChannel(MSG.SUBSCRIBE_ACCOUNT_ASSETS(newAccountIndex, t.token))
               actions.subscribeChannel(
@@ -714,6 +720,7 @@ export const useWsSubStore = create<WsSubStore>((set, get) => ({
           for (const msg of [
             MSG.SUBSCRIBE_ACCOUNT_POSITIONS(newAccountIndex),
             MSG.SUBSCRIBE_ACCOUNT_TRADES(newAccountIndex),
+            MSG.SUBSCRIBE_ACCOUNT_AGGREGATED_TRADES(newAccountIndex),
           ]) {
             if (!get().channels[msg.channel]) actions.subscribeChannel(msg)
           }
@@ -853,6 +860,7 @@ const unsubscribeAccountChannels = (actions: WsSubStore['actions'], accountIndex
   if (!isPoolPageOpen) {
     actions.unsubscribeChannel(MSG.UNSUBSCRIBE_ACCOUNT_POSITIONS(accountIndex))
     actions.unsubscribeChannel(MSG.UNSUBSCRIBE_ACCOUNT_TRADES(accountIndex))
+    actions.unsubscribeChannel(MSG.UNSUBSCRIBE_ACCOUNT_AGGREGATED_TRADES(accountIndex))
     actions.unsubscribeChannel(MSG.UNSUBSCRIBE_ACCOUNT_ASSETS(accountIndex))
     actions.unsubscribeChannel(MSG.UNSUBSCRIBE_ACCOUNT_SPOT_AVG_ENTRY_PRICES(accountIndex))
   }
@@ -906,6 +914,14 @@ const MSG = {
   UNSUBSCRIBE_ACCOUNT_TRADES: (account: number) => ({
     type: 'unsubscribe' as const,
     channel: `account_all_trades/${account}`,
+  }),
+  SUBSCRIBE_ACCOUNT_AGGREGATED_TRADES: (account: number) => ({
+    type: 'subscribe' as const,
+    channel: `account_aggregated_trades/${account}`,
+  }),
+  UNSUBSCRIBE_ACCOUNT_AGGREGATED_TRADES: (account: number) => ({
+    type: 'unsubscribe' as const,
+    channel: `account_aggregated_trades/${account}`,
   }),
   SUBSCRIBE_POOL_INFO: (account: number) => ({
     type: 'subscribe' as const,
