@@ -88,6 +88,16 @@ export const selectSyntheticOrderBookMetas = createSelector(
   createTracking('selectSyntheticOrderBookMetas', (spot, perps) => ({ ...spot, ...perps })),
 )
 
+const getActiveBackendSymbols = (metas: Record<string, OrderBookDetail>) => {
+  const active = new Set<string>()
+  for (const meta of Object.values(metas)) {
+    if (meta.status === 'active') {
+      active.add(meta.backend_symbol)
+    }
+  }
+  return active
+}
+
 const isAllowedMeta = (
   meta: OrderBookDetail,
   id: string,
@@ -95,7 +105,9 @@ const isAllowedMeta = (
   allowedTokenSymbols: Set<string>,
   urlEnabledMarketIds: Set<number>,
   upcomingSymbols: Set<string>,
+  activeBackendSymbols: Set<string>,
 ) => {
+  if (meta.status !== 'active' && activeBackendSymbols.has(meta.backend_symbol)) return false
   if (upcomingSymbols.has(meta.backend_symbol)) return false
   if (!tokenSymbols.has(meta.backend_symbol)) return true
   return allowedTokenSymbols.has(meta.backend_symbol) || urlEnabledMarketIds.has(Number(id))
@@ -119,19 +131,23 @@ export const selectSpotOrderBookMetas = createSelector(
       allowedTokenSymbols,
       urlEnabledMarketIds,
       upcomingSymbols,
-    ) => ({
-      ...pickBy(metas, (meta, id) =>
-        isAllowedMeta(
-          meta,
-          id,
-          tokenSymbols,
-          allowedTokenSymbols,
-          urlEnabledMarketIds,
-          upcomingSymbols,
+    ) => {
+      const activeBackendSymbols = getActiveBackendSymbols(metas)
+      return {
+        ...pickBy(metas, (meta, id) =>
+          isAllowedMeta(
+            meta,
+            id,
+            tokenSymbols,
+            allowedTokenSymbols,
+            urlEnabledMarketIds,
+            upcomingSymbols,
+            activeBackendSymbols,
+          ),
         ),
-      ),
-      ...synthetics,
-    }),
+        ...synthetics,
+      }
+    },
   ),
 )
 
@@ -153,19 +169,23 @@ export const selectPerpsOrderBookMetas = createSelector(
       allowedTokenSymbols,
       urlEnabledMarketIds,
       upcomingSymbols,
-    ) => ({
-      ...pickBy(metas, (meta, id) =>
-        isAllowedMeta(
-          meta,
-          id,
-          tokenSymbols,
-          allowedTokenSymbols,
-          urlEnabledMarketIds,
-          upcomingSymbols,
+    ) => {
+      const activeBackendSymbols = getActiveBackendSymbols(metas)
+      return {
+        ...pickBy(metas, (meta, id) =>
+          isAllowedMeta(
+            meta,
+            id,
+            tokenSymbols,
+            allowedTokenSymbols,
+            urlEnabledMarketIds,
+            upcomingSymbols,
+            activeBackendSymbols,
+          ),
         ),
-      ),
-      ...synthetics,
-    }),
+        ...synthetics,
+      }
+    },
   ),
 )
 

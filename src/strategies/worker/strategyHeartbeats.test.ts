@@ -283,6 +283,7 @@ it('sends the finished push with the strategy label and outcome', async () => {
 
   await heartbeats.notifyFinished(record('a'), false)
   await heartbeats.notifyFinished({ ...record('b'), kind: 'chase-limit' }, true)
+  await heartbeats.notifyFinished({ ...record('c'), kind: 'burst' }, false)
 
   expect(strategyApi.strategyFinished).toHaveBeenNthCalledWith(1, {
     account_index: 5,
@@ -295,6 +296,12 @@ it('sends the finished push with the strategy label and outcome', async () => {
     strategy_id: 'b',
     strategy_type: 'Chase Limit',
     aborted: true,
+  })
+  expect(strategyApi.strategyFinished).toHaveBeenNthCalledWith(3, {
+    account_index: 5,
+    strategy_id: 'c',
+    strategy_type: 'Burst',
+    aborted: false,
   })
 })
 

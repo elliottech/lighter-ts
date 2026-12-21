@@ -19,6 +19,8 @@ import type {
 } from 'zklighter-perps'
 import type { RfqListStatusEnum } from 'zklighter-perps/apis/AccountApi'
 
+import type { AggregatedTrade } from '../../store/types'
+
 export interface WsOrderbookItem {
   price: number
   size: number
@@ -410,6 +412,18 @@ export interface WsUpdateAccountTradesMessage {
   trades: Record<string, WsTrade[]>
 }
 
+export interface WsSubscribedAccountAggregatedTradesMessage {
+  type: 'subscribed/account_aggregated_trades'
+  channel: string
+  trades: AggregatedTrade[]
+}
+
+export interface WsUpdateAccountAggregatedTradesMessage {
+  type: 'update/account_aggregated_trades'
+  channel: string
+  trades: AggregatedTrade[]
+}
+
 export interface WsSubscribedAccountPositionsMessage {
   type: 'subscribed/account_all_positions_fe'
   channel: string
@@ -562,8 +576,31 @@ interface WsPongMessage {
   type: 'pong'
 }
 
+export interface WsSendTxMessage {
+  type: 'jsonapi/sendtx'
+  id?: string
+  code: number
+  tx_hash: string
+  predicted_execution_time_ms?: number
+  volume_quota_remaining?: number
+  remaining_send_tx?: number
+  remaining_cancel_tx?: number
+}
+
+export interface WsSendBatchTxMessage {
+  type: 'jsonapi/sendtxbatch'
+  id?: string
+  code: number
+  tx_hash: string[]
+  predicted_execution_time_ms?: number
+  volume_quota_remaining?: number
+  remaining_send_tx?: number
+  remaining_cancel_tx?: number
+}
+
 export interface WsErrorMessage {
   type: undefined
+  id?: string
   error: {
     code: number
     message: string
@@ -595,6 +632,8 @@ export type WsMessage =
   | WsUpdateSpotAvgEntryPricesMessage
   | WsSubscribedAccountTradesMessage
   | WsUpdateAccountTradesMessage
+  | WsSubscribedAccountAggregatedTradesMessage
+  | WsUpdateAccountAggregatedTradesMessage
   | WsSubscribedAccountPositionsMessage
   | WsUpdateAccountPositionsMessage
   | WsSubscribedAccountOrdersMessage
@@ -618,4 +657,6 @@ export type WsMessage =
   | WsConnectedMessage
   | WsPingMessage
   | WsPongMessage
+  | WsSendTxMessage
+  | WsSendBatchTxMessage
   | WsErrorMessage

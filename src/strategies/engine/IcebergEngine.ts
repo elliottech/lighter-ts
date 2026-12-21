@@ -11,7 +11,8 @@
 // Either way no chunk is priced past index ± PER_SLICE_SLIPPAGE_PCT, and no
 // chunk is placed without an index.
 // A remainder too small to rest as its own chunk is taken out with an IOC market
-// order bounded by PER_SLICE_SLIPPAGE_PCT from both the book and the index.
+// order bounded by PER_SLICE_SLIPPAGE_PCT from both the book and the index, and
+// by `limitPrice` (skipped while the book is past `limitPrice`).
 //
 // Fills are counted from ws-confirmed orders only: deltas from the streamed
 // working-order updates plus the orders returned by submit/modify/cancel.
@@ -362,14 +363,22 @@ export class IcebergEngine implements StrategyEngine {
 
     const indexPrice = this.deps.marketData.getIndexPrice(this.market.market_id)
 
-    if (referencePrice === null || !indexPrice) {
+    if (
+      !referencePrice ||
+      !indexPrice ||
+      capAtBound(referencePrice, this.config.limitPrice, this.config.isAsk) !== referencePrice
+    ) {
       this.scheduleNext()
       return
     }
 
     const worstPrice = capAtBound(
-      computeWorstExecutionPrice(PER_SLICE_SLIPPAGE_PCT, this.config.isAsk === 1, referencePrice),
-      getIndexBoundPrice(indexPrice, PER_SLICE_SLIPPAGE_PCT, this.config.isAsk),
+      capAtBound(
+        computeWorstExecutionPrice(PER_SLICE_SLIPPAGE_PCT, this.config.isAsk === 1, referencePrice),
+        getIndexBoundPrice(indexPrice, PER_SLICE_SLIPPAGE_PCT, this.config.isAsk),
+        this.config.isAsk,
+      ),
+      this.config.limitPrice,
       this.config.isAsk,
     )
     const round = this.config.isAsk === 1 ? ceilNumber : floorNumber

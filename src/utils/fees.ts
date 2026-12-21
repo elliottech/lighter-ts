@@ -2,7 +2,12 @@ import { defaultLighterFeeTiers, defaultRobinhoodFeeTiers } from '../fallbacks/d
 import { isRobinhoodFeeTiers } from '../lib/env'
 import { formatPercentage } from './formatting'
 import { normalizeApiTierName } from './tierNaming'
-import type { BackendFeeTier, BackendFeeTiers, ExtendedUserTier } from '../types/user-tiers'
+import type {
+  AccountUserTier,
+  BackendFeeTier,
+  BackendFeeTiers,
+  ExtendedUserTier,
+} from '../types/user-tiers'
 
 export type FeeRateType = 'maker' | 'taker'
 export type SupportedTier = NonNullable<ExtendedUserTier>
@@ -74,7 +79,8 @@ const ROBINHOOD_TIER_LIMITS: Record<SupportedTier, TierLimits> = {
   premium_7: limits(64, 48000, '140ms'),
 }
 
-const isSupportedTier = (name: string): name is SupportedTier => name in LIGHTER_TIER_LIMITS
+const isSupportedTier = (name: string): name is SupportedTier =>
+  Object.hasOwn(LIGHTER_TIER_LIMITS, name)
 
 const formatDiscount = (fee: number, baseFee: number) => {
   const discount = baseFee > 0 ? 1 - fee / baseFee : 0
@@ -176,24 +182,24 @@ const toPlanFees = ({ maker, taker, twap }: FeeTierConfig<SupportedTier>): PlanF
   twap,
 })
 
-// A tier the backend does not list (Robinhood has no premium_7) gets the top premium tier
+// Missing premium steps (Robinhood has no premium_7) use the top published step.
 export const getTierConfig = (
   configs: FeeTierConfigs,
-  tier: ExtendedUserTier,
+  tier: AccountUserTier,
 ): FeeTierConfig<SupportedTier> => {
-  if (!tier || tier === 'standard') return configs.standard
+  if (!tier || tier === 'standard' || !isSupportedTier(tier)) return configs.standard
   if (tier === 'plus') return configs.plus
   return (
     configs.premium.find(({ key }) => key === tier) ?? configs.premium[configs.premium.length - 1]!
   )
 }
 
-export const getPlanFees = (configs: FeeTierConfigs, tier: ExtendedUserTier): PlanFees =>
+export const getPlanFees = (configs: FeeTierConfigs, tier: AccountUserTier): PlanFees =>
   toPlanFees(getTierConfig(configs, tier))
 
 // Get fee percentages from AccountLimits if available, otherwise fall back to tier-based calculation
 export const getFeePercentageFromTier = (
-  tier: ExtendedUserTier,
+  tier: AccountUserTier,
   feeTicks: { takerFeeTick: number; makerFeeTick: number } | null,
   feeTierConfigs: FeeTierConfigs,
 ) => {

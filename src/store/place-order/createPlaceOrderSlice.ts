@@ -29,7 +29,6 @@ export interface PlaceOrderSlice {
     orderCountInputValue: string
     skewInputValue: string
   }
-  isInputLocked: boolean
   displayedForm:
     | { type: 'placeOrder' }
     | { type: 'closePosition' }
@@ -67,6 +66,5 @@ export const createPlaceOrderSlice: StateCreator<
     orderCountInputValue: '',
     skewInputValue: '1.00',
   },
-  isInputLocked: false,
   displayedForm: { type: 'placeOrder' },
 })

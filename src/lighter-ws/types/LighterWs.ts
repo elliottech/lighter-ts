@@ -6,6 +6,7 @@ export type Encoding = 'msgpack' | 'json'
 export interface LighterWsInterface {
   close(): void
   sendMessage(message: SendWsMessage): void
+  isOpen?(): boolean
 }
 
 export interface LighterWsContructorParams {
@@ -15,6 +16,7 @@ export interface LighterWsContructorParams {
     token: string
   }
   server?: string
+  readonly?: boolean
 
   onOpen?: (lighterWs: LighterWsInterface) => void
   onClose?: () => void

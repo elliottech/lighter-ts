@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { normalizeApiTierName } from '../utils/tierNaming'
 import current from './current'
 import local from './local'
 import mainnet from './mainnet'
@@ -22,7 +23,7 @@ describe('env fallbacks', () => {
     ['robinhood-mainnet', robinhoodMainnet],
     ['robinhood-testnet', robinhoodTestnet],
   ] as const)('%s has a complete fallback for its own env', (env, fallbacks) => {
-    const tierNames = fallbacks.feeTiers.user_tiers.map((tier) => tier.name)
+    const tierNames = fallbacks.feeTiers.user_tiers.map((tier) => normalizeApiTierName(tier.name))
 
     expect(fallbacks.env).toBe(env)
     expect(fallbacks.orderBookMetas.order_book_details.length).toBeGreaterThan(0)

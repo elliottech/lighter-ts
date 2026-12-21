@@ -5,7 +5,6 @@ import {
   DEFAULT_API_KEY_TYPE,
   type Env,
   currentEnv,
-  getMaintenanceKeysOf,
   initEnv,
   isECDSAApiKeyEnabled,
   isGeoBlockEnabled,
@@ -14,6 +13,7 @@ import {
   isRobinhoodCopy,
   isRobinhoodEnv,
 } from './env'
+import { getMaintenanceKeys } from './translationKeys'
 
 const ENVS: Env[] = ['robinhood-mainnet', 'robinhood-testnet', 'mainnet', 'testnet', 'staging']
 
@@ -71,7 +71,7 @@ describe('behavior predicates', () => {
   })
 
   it('reads the instance keys for the maintenance timer', () => {
-    expect(ENVS.map((env) => getMaintenanceKeysOf(env).timer)).toEqual([
+    expect(ENVS.map((env) => getMaintenanceKeys(env).timer)).toEqual([
       'rh_mainnet_maintenance_timer',
       'rh_testnet_maintenance_timer',
       'mainnet_maintenance_timer',
@@ -81,13 +81,15 @@ describe('behavior predicates', () => {
   })
 
   it('derives the keys of any other instance from its env name, never Lighter ones', () => {
-    expect(getMaintenanceKeysOf('acme-mainnet' as Env)).toEqual({
+    expect(getMaintenanceKeys('acme-mainnet' as Env)).toEqual({
       timer: 'acme_mainnet_maintenance_timer',
       body: 'acme_mainnet_maintenance_scheduled_body',
+      publicPoolBody: 'acme_mainnet_public_pool_maintenance_body',
     })
-    expect(getMaintenanceKeysOf('acme-testnet' as Env)).toEqual({
+    expect(getMaintenanceKeys('acme-testnet' as Env)).toEqual({
       timer: 'acme_testnet_maintenance_timer',
       body: 'acme_testnet_maintenance_scheduled_body',
+      publicPoolBody: 'acme_testnet_public_pool_maintenance_body',
     })
   })
 })

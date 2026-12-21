@@ -103,6 +103,19 @@ describe('sendTx error reporting', () => {
       expect(mocks.captureException).not.toHaveBeenCalled()
     },
   )
+
+  it.each([
+    [20558, 'You are accessing Lighter from a restricted jurisdiction.'],
+    [21739, 'not enough margin to create the order'],
+  ])('rejects with code %i without reporting it', async (code, message) => {
+    rejectWith(code, message)
+
+    await expect(
+      sendTx(TxTypes.TxTypeL2CreateOrder, { txHash: 'h', txInfo }),
+    ).rejects.toMatchObject({ code, message })
+
+    expect(mocks.captureException).not.toHaveBeenCalled()
+  })
 })
 
 describe('checkTxStatus', () => {

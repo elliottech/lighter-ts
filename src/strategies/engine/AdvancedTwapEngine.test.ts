@@ -12,8 +12,8 @@ import {
   type SubmitResult,
   type TwapResumeState,
 } from './types'
-import { ApiError } from '../..'
-import { OrderPriceGuardError, REDUCE_ONLY_EXHAUSTED_REASON } from './errors'
+import { ApiError, StrategyOrderKind } from '../..'
+import { OrderPriceGuardError, REDUCE_ONLY_EXHAUSTED_REASON, UnconfirmedOrderError } from './errors'
 import { StrategyEngineTrackEvents } from '../trackEvents'
 import { assertOrderPriceNearIndex } from './planner'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -2501,5 +2501,341 @@ describe('AdvancedTwapEngine', () => {
 
     expect(status('completed')).toBeUndefined()
     expect(clock.pendingCount()).toBe(1)
+  })
+
+  describe('non-blocking execution', () => {
+    const burstConfig = (overrides: Partial<AdvancedTwapConfig> = {}): AdvancedTwapConfig =>
+      makeConfig({
+        totalSize: 100,
+        sliceCount: 4,
+        baseIntervalMs: 250,
+        scheduleTolerance: 0,
+        staleSliceWindowMs: 200,
+        nonBlocking: true,
+        ...overrides,
+      })
+
+    it('aborts on construction if nonBlocking is combined with non-zero scheduleTolerance', () => {
+      const engine = makeEngine(burstConfig({ scheduleTolerance: 0.01 }))
+
+      expect(engine.getProgress().status).toBe('aborted')
+      expect(status('aborted')?.reason).toBe(
+        'Non-blocking execution requires scheduleTolerance === 0',
+      )
+      expect(() => engine.start()).toThrow('engine aborted before start')
+    })
+
+    it.each([
+      ['absent', { staleSliceWindowMs: undefined }],
+      ['equal to the interval', { staleSliceWindowMs: 250 }],
+      ['longer than the interval', { staleSliceWindowMs: 300 }],
+      ['not below the minimum jittered interval', { intervalJitter: 0.5, staleSliceWindowMs: 125 }],
+    ])('aborts on construction if the stale window is %s', (_label, overrides) => {
+      const engine = makeEngine(burstConfig(overrides))
+
+      expect(engine.getProgress().status).toBe('aborted')
+      expect(status('aborted')?.reason).toBe(
+        'Non-blocking execution requires staleSliceWindowMs < baseIntervalMs * (1 - intervalJitter)',
+      )
+      expect(() => engine.start()).toThrow('engine aborted before start')
+    })
+
+    const filled = {
+      status: 'filled',
+      filled_base_amount: 25,
+      filled_quote_amount: 25 * 50_000,
+    } as const
+
+    it('resume: continues from the saved slot without resending consumed ones', async () => {
+      orderClient.autoResolve = { order: wsOrder(filled)[0] }
+      clock.advance(500)
+      const engine = makeEngine(
+        burstConfig(),
+        0,
+        resumeState({ filledBaseAmount: 50, consumedSlices: 2 }),
+      )
+
+      engine.start()
+      await flush()
+      expect(orderClient.inputs).toHaveLength(1)
+      expect(orderClient.inputs[0]!.baseAmount).toBe(25 * 1e5)
+      expect(clock.nextDueAt()).toBe(750)
+
+      clock.fireNext()
+      await flush()
+
+      expect(orderClient.inputs).toHaveLength(2)
+      expect(engine.getProgress()).toMatchObject({
+        status: 'completed',
+        filledBaseAmount: 100,
+        failedBaseAmount: 0,
+      })
+    })
+
+    it('resume: an order in flight when the worker was lost is credited, not resent', async () => {
+      orderClient.autoResolve = { order: wsOrder(filled)[0] }
+      clock.advance(500)
+      const engine = makeEngine(
+        burstConfig(),
+        0,
+        resumeState({ filledBaseAmount: 25, consumedSlices: 2 }),
+      )
+      engine.adoptOrder(wsOrder({ ...filled, order_id: 'adopted-1', type: 'market' })[0], false)
+
+      engine.start()
+      await flush()
+      clock.fireNext()
+      await flush()
+
+      expect(orderClient.inputs).toHaveLength(2)
+      expect(engine.getProgress()).toMatchObject({
+        status: 'completed',
+        filledBaseAmount: 100,
+        failedBaseAmount: 0,
+      })
+    })
+
+    it('resume: a consumed slot whose order never filled is failed at completion', async () => {
+      orderClient.autoResolve = { order: wsOrder(filled)[0] }
+      clock.advance(500)
+      const engine = makeEngine(
+        burstConfig(),
+        0,
+        resumeState({ filledBaseAmount: 25, consumedSlices: 2 }),
+      )
+
+      engine.start()
+      await flush()
+      clock.fireNext()
+      await flush()
+
+      expect(orderClient.inputs).toHaveLength(2)
+      expect(engine.getProgress()).toMatchObject({
+        status: 'completed',
+        filledBaseAmount: 75,
+        failedBaseAmount: 25,
+      })
+    })
+
+    it('resume: after the last slot nothing is sent and the rest is failed', async () => {
+      clock.advance(5000)
+      const engine = makeEngine(
+        burstConfig(),
+        0,
+        resumeState({ filledBaseAmount: 25, consumedSlices: 2 }),
+      )
+
+      engine.start()
+      await flush()
+
+      expect(orderClient.inputs).toHaveLength(0)
+      expect(clock.pendingCount()).toBe(0)
+      expect(engine.getProgress()).toMatchObject({
+        status: 'completed',
+        filledBaseAmount: 25,
+        failedBaseAmount: 75,
+      })
+    })
+
+    it('reports a failed slice to Sentry under the burst strategy', async () => {
+      orderClient.autoReject = new Error('network blip')
+      makeEngine(burstConfig({ strategyOrderKind: StrategyOrderKind.Burst })).start()
+      await flush()
+
+      const sentry = events.find(
+        (e): e is Extract<EngineEvent, { type: 'sentry' }> => e.type === 'sentry',
+      )
+      expect(sentry?.tags).toMatchObject({ strategy: 'burst' })
+    })
+
+    it('dispatches slices on cadence while prior submits are in flight and completes once all settle', async () => {
+      orderClient.autoResolve = null
+      const engine = makeEngine(burstConfig())
+
+      engine.start()
+      expect(orderClient.inputs).toHaveLength(1)
+      expect(orderClient.inputs[0]!.orderType).toBe(1)
+      expect(clock.pendingCount()).toBe(1)
+
+      // Fire all remaining 250ms boundaries before any submit resolves.
+      clock.fireNext()
+      expect(clock.now()).toBe(250)
+      expect(orderClient.inputs).toHaveLength(2)
+
+      clock.fireNext()
+      expect(clock.now()).toBe(500)
+      expect(orderClient.inputs).toHaveLength(3)
+
+      clock.fireNext()
+      expect(clock.now()).toBe(750)
+      expect(orderClient.inputs).toHaveLength(4)
+      expect(clock.pendingCount()).toBe(0)
+      expect(engine.getProgress().status).toBe('running')
+      expect(engine.getProgress().nextActionAt).toBeNull()
+
+      // Resolve out of order; strategy stays running until the last in-flight slice settles.
+      const fill = (id: string, amount: number) => ({
+        order: wsOrder({
+          order_id: id,
+          status: 'filled',
+          initial_base_amount: amount,
+          filled_base_amount: amount,
+          filled_quote_amount: amount * 50_000,
+        })[0],
+      })
+      orderClient.pending[2]!.resolve(fill('ioc-3', 25))
+      orderClient.pending[0]!.resolve(fill('ioc-1', 25))
+      orderClient.pending[3]!.resolve(fill('ioc-4', 25))
+      await flush()
+      expect(engine.getProgress().status).toBe('running')
+
+      orderClient.pending[1]!.resolve(fill('ioc-2', 25))
+      await flush()
+
+      expect(engine.getProgress().status).toBe('completed')
+      expect(engine.getProgress().filledBaseAmount).toBe(100)
+      expect(engine.getProgress().failedBaseAmount).toBe(0)
+      expect(orderClient.inputs).toHaveLength(4)
+    })
+
+    it('drops stale slots without coalescing or running a final sweep, while tolerating small drift', async () => {
+      const engine = makeEngine(burstConfig())
+      engine.start()
+      await flush()
+      expect(orderClient.inputs).toHaveLength(1)
+
+      // 50ms late (< 200ms stale window): slot 1 still executes normally.
+      clock.advance(300)
+      clock.fireNext()
+      await flush()
+      expect(orderClient.inputs).toHaveLength(2)
+      expect(orderClient.inputs[1]!.baseAmount).toBe(25 * 1e5)
+
+      // Stall until t = 800ms: slot 2 (500ms < 600ms) is dropped as stale; slot 3 (750ms) runs at 1x size.
+      clock.advance(500)
+      clock.fireNext()
+      await flush()
+
+      expect(orderClient.inputs).toHaveLength(3)
+      expect(orderClient.inputs[2]!.baseAmount).toBe(25 * 1e5)
+      expect(engine.getProgress().status).toBe('completed')
+      expect(engine.getProgress().failedBaseAmount).toBe(100)
+      expect(clock.pendingCount()).toBe(0)
+    })
+
+    it('reschedules without double-sending when a timer fires 1ms early', async () => {
+      let scheduled: (() => void) | null = null
+      const earlyClock = {
+        now: () => clock.now(),
+        setTimeout: (fn: () => void, ms: number) => {
+          scheduled = fn
+          return clock.setTimeout(fn, ms)
+        },
+        clearTimeout: (handle: number) => clock.clearTimeout(handle),
+      }
+      const engine = new AdvancedTwapEngine(
+        burstConfig({ sliceCount: 2, totalSize: 50 }),
+        { marketData, orderClient, clock: earlyClock, createdAt: 0 },
+        (e) => events.push(e),
+      )
+      engine.start()
+      await flush()
+      expect(orderClient.inputs).toHaveLength(1)
+
+      // Simulate setTimeout waking 1ms before slot 1 (250ms).
+      const earlyFn = scheduled!
+      clock.clearTimeout(1)
+      clock.advance(249)
+      earlyFn()
+      await flush()
+
+      expect(orderClient.inputs).toHaveLength(1)
+      expect(clock.nextDueAt()).toBe(250)
+
+      clock.fireNext()
+      await flush()
+      expect(clock.now()).toBe(250)
+      expect(orderClient.inputs).toHaveLength(2)
+      expect(engine.getProgress().status).toBe('completed')
+    })
+
+    it('stops scheduling on abort while still crediting fills from already in-flight slices', async () => {
+      orderClient.autoResolve = null
+      const engine = makeEngine(burstConfig())
+
+      engine.start()
+      clock.fireNext()
+      expect(orderClient.inputs).toHaveLength(2)
+      expect(clock.pendingCount()).toBe(1)
+
+      engine.stop('User aborted')
+      expect(engine.getProgress().status).toBe('aborted')
+      expect(clock.pendingCount()).toBe(0)
+
+      orderClient.pending[0]!.resolve({
+        order: wsOrder({
+          order_id: 'ioc-1',
+          status: 'filled',
+          initial_base_amount: 25,
+          filled_base_amount: 25,
+          filled_quote_amount: 25 * 50_000,
+        })[0],
+      })
+      orderClient.pending[1]!.reject(new Error('network blip'))
+      await flush()
+
+      expect(engine.getProgress().status).toBe('aborted')
+      expect(engine.getProgress().filledBaseAmount).toBe(25)
+      expect(orderClient.inputs).toHaveLength(2)
+    })
+
+    it('aborts and clears future ticks when an in-flight slice fails with UnconfirmedOrderError', async () => {
+      orderClient.autoResolve = null
+      const engine = makeEngine(burstConfig())
+
+      engine.start()
+      clock.fireNext()
+      expect(clock.pendingCount()).toBe(1)
+
+      orderClient.pending[0]!.reject(new UnconfirmedOrderError('Order never confirmed'))
+      await flush()
+
+      expect(engine.getProgress().status).toBe('aborted')
+      expect(status('aborted')?.reason).toBe('Order never confirmed')
+      expect(clock.pendingCount()).toBe(0)
+    })
+
+    it('stamps a custom strategyOrderKind onto submitted orders', async () => {
+      const engine = makeEngine(
+        burstConfig({
+          sliceCount: 1,
+          totalSize: 25,
+          strategyOrderKind: StrategyOrderKind.Burst,
+        }),
+      )
+
+      engine.start()
+      await flush()
+
+      expect(orderClient.inputs).toHaveLength(1)
+      expect(orderClient.inputs[0]!.strategyOrderKind).toBe(StrategyOrderKind.Burst)
+    })
+
+    it('does not fold future slices when a slice is below the market minimum', async () => {
+      marketData.market = { ...MARKET, min_base_amount: '40' }
+      const engine = makeEngine(burstConfig({ totalSize: 100, sliceCount: 4 }))
+
+      engine.start()
+      await flush()
+      expect(orderClient.inputs).toHaveLength(1)
+      expect(orderClient.inputs[0]!.baseAmount).toBe(25 * 10 ** MARKET.size_decimals)
+      expect(engine.getProgress().consumedSlices).toBe(1)
+
+      clock.fireNext()
+      await flush()
+      expect(orderClient.inputs).toHaveLength(2)
+      expect(orderClient.inputs[1]!.baseAmount).toBe(25 * 10 ** MARKET.size_decimals)
+      expect(engine.getProgress().consumedSlices).toBe(2)
+    })
   })
 })

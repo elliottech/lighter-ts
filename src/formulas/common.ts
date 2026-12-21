@@ -560,11 +560,15 @@ export const computeCloseAllPositionPrice = (
   }
 
   const fairPrice = markPrice || null
-  const price = computeWorstExecutionPrice(maxSlippage, isLong, referencePrice)
 
   return {
-    price,
-    isFarFromMarkPrice: computeIsPriceFarFromFairPrice(isLong, price, fairPrice, referencePrice),
+    price: computeWorstExecutionPrice(maxSlippage, isLong, referencePrice),
+    isFarFromMarkPrice: computeIsPriceFarFromFairPrice(
+      isLong,
+      referencePrice,
+      fairPrice,
+      referencePrice,
+    ),
     isMarkPriceMissing: computeIsFairPriceMissing(fairPrice, referencePrice),
   }
 }

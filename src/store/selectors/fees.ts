@@ -1,7 +1,7 @@
 import type { StakingFeeTier } from 'zklighter-perps'
 
 import type { OrderBookDetail } from '../../types/compatibility'
-import type { ExtendedUserTier } from '../../types/user-tiers'
+import type { AccountUserTier } from '../../types/user-tiers'
 import { type FeeTierConfigs, getFeePercentageFromTier } from '../../utils/fees'
 import { selectCurrentMarket, selectFeeTierConfigs, selectFeeTiers } from '../orderbook/selectors'
 import {
@@ -24,7 +24,7 @@ type FeeTicks = {
 } | null
 
 const computeCurrentMarketFees = (
-  userTier: ExtendedUserTier,
+  userTier: AccountUserTier,
   feeTicks: FeeTicks,
   currentMarket: Pick<OrderBookDetail, 'is_maker_fee_enabled' | 'is_taker_fee_enabled'>,
   feeTierConfigs: FeeTierConfigs,

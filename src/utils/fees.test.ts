@@ -4,6 +4,7 @@ import type { BackendFeeTiers } from '../types/user-tiers'
 
 import { currentEnv } from '../lib/env'
 import { getPlanFees, getTierConfig, resolveFeeTiers, toFeeTierConfigs } from './fees'
+import { normalizeApiTierName } from './tierNaming'
 
 const original = currentEnv.env
 
@@ -29,23 +30,23 @@ describe('toFeeTierConfigs', () => {
   })
 
   it('normalizes advanced and advanced_N tier names from the API', () => {
-    const defaults = resolveFeeTiers(null)
-    const base: BackendFeeTiers = {
-      ...defaults,
-      user_tiers: defaults.user_tiers.map((tier) => ({
-        ...tier,
-        taker_fee_ticks: tier.taker_fee_ticks + 1,
-      })),
-    }
-    const renamed: BackendFeeTiers = {
+    const base = resolveFeeTiers(null)
+    const asPremium: BackendFeeTiers = {
       ...base,
       user_tiers: base.user_tiers.map((tier) => ({
+        ...tier,
+        name: normalizeApiTierName(tier.name),
+      })),
+    }
+    const asAdvanced: BackendFeeTiers = {
+      ...base,
+      user_tiers: asPremium.user_tiers.map((tier) => ({
         ...tier,
         name: tier.name === 'premium' ? 'advanced' : tier.name.replace(/^premium_/, 'advanced_'),
       })),
     }
 
-    expect(toFeeTierConfigs(renamed)).toEqual(toFeeTierConfigs(base))
+    expect(toFeeTierConfigs(asAdvanced)).toEqual(toFeeTierConfigs(asPremium))
   })
 })
 
@@ -56,7 +57,7 @@ describe('backend tier limits', () => {
   ): BackendFeeTiers => ({
     ...feeTiers,
     user_tiers: feeTiers.user_tiers.map((tier) => {
-      const tierLimits = limits[tier.name]
+      const tierLimits = limits[normalizeApiTierName(tier.name)]
       return tierLimits
         ? {
             ...tier,

@@ -212,9 +212,9 @@
       "size_decimals": 4,
       "price_decimals": 2,
       "display_size_decimals": 4,
-      "display_price_decimals": 2,
+      "display_price_decimals": 3,
       "created_at": "1796686067674",
-      "multiplier": "1.000000000000000000"
+      "multiplier": "1.003677949694929911"
     },
     {
       "symbol": "GOOGL/USDG",

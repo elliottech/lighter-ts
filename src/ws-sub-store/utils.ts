@@ -21,6 +21,7 @@ import { selectPerpsOrderBookMetas } from '../store/orderbook/metadataSelectors'
 import { selectAllowedAssetIds, selectAllowedMarketIds } from '../store/orderbook/selectors'
 import { useLighterStore } from '../store/useLighterStore'
 import type { Account, Tx } from '../store/types'
+import { reduceAccountAggregatedTrades } from './reduceAccountAggregatedTrades'
 import type {
   WsAckAgentMessage,
   WsAgentAnsweredQA,
@@ -61,6 +62,7 @@ import type {
   WsSubscribedUpDownCandleMessage,
   WsSubscribeNotificationMessage,
   WsTrade,
+  WsUpdateAccountAggregatedTradesMessage,
   WsUpdateAccountOrdersMessage,
   WsUpdateAccountPositionsMessage,
   WsUpdateAccountTradesMessage,
@@ -101,6 +103,7 @@ import {
   getUpDownCandleKeyFromChannel,
   upsertUpDownCandles,
 } from './upDownPrice'
+import { handleWsTxError, handleWsTxResponse } from './wsTxClient'
 
 const getChannelParts = (channel: string) => channel.split(/[/:]/)
 
@@ -245,6 +248,8 @@ export const handleWsMessage = (
       return handleSubscribedAccountTrades(data)
     case 'update/account_all_trades':
       return handleUpdateAccountTrades(data)
+    case 'update/account_aggregated_trades':
+      return handleUpdateAccountAggregatedTrades(data)
     case 'subscribed/account_all_positions_fe':
       return handleSubscribedAccountPositions(data)
     case 'update/account_all_positions_fe':
@@ -289,10 +294,14 @@ export const handleWsMessage = (
       return handleSubscribeNotification(data, triggerWsNotification)
     case 'update/notification':
       return handleUpdateNotification(data, triggerWsNotification)
+    case 'jsonapi/sendtx':
+    case 'jsonapi/sendtxbatch':
+      return handleWsTxResponse(data)
     case 'connected':
       console.log(`Websocket session id: ${data.session_id}`)
       return
     case undefined:
+      if (handleWsTxError(data)) return
       return handleWsError(data)
     default:
       return
@@ -1060,6 +1069,14 @@ const handleUpdateAccountTrades = (data: WsUpdateAccountTradesMessage) => {
   queueAccountUpdate(accountIndex, (accounts) => ({
     ...accounts,
     [accountIndex]: reduceAccountTrades(accounts[accountIndex], data.trades),
+  }))
+}
+
+const handleUpdateAccountAggregatedTrades = (data: WsUpdateAccountAggregatedTradesMessage) => {
+  const accountIndex = getAccountIndexFromChannel(data.channel)
+  queueAccountUpdate(accountIndex, (accounts) => ({
+    ...accounts,
+    [accountIndex]: reduceAccountAggregatedTrades(accounts[accountIndex], data.trades),
   }))
 }
 

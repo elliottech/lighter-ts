@@ -1,5 +1,4 @@
 import { computeLimitOrdersInBase } from '../../formulas/scale'
-import type { UserTier } from '../../types/user-tiers'
 import { convertBaseToFloat } from '../../utils/common'
 import type { AccountsSlice } from '../accounts/createAccountsSlice'
 import type { OrderBookSlice } from '../orderbook/createOrderBookSlice'
@@ -70,7 +69,7 @@ const PREMIUM_SCALE_MAX_ORDER_COUNT = 50
 
 export const selectScaleMaxOrderCount = createSelector(
   [selectUserTier],
-  createTracking('selectScaleMaxOrderCount', (tier: UserTier) =>
+  createTracking('selectScaleMaxOrderCount', (tier) =>
     tier === 'plus' || tier === 'premium'
       ? PREMIUM_SCALE_MAX_ORDER_COUNT
       : STANDARD_SCALE_MAX_ORDER_COUNT,

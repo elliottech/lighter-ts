@@ -1,5 +1,6 @@
 import {
   type AccountAsset as CodegenedAccountAsset,
+  type AggregatedTrade as CodegenedAggregatedTrade,
   type AccountBinaryOptionsPosition,
   type AccountPosition,
   type ApiKey,
@@ -16,6 +17,7 @@ import {
 } from 'zklighter-perps'
 import type {
   AccountAsset,
+  AggregatedTrade,
   BOPosition,
   DetailedAccount,
   Liquidation,
@@ -122,6 +124,38 @@ export const convertTrade = (trade: CodegenedTrade): Trade => ({
   ask_account_pnl: toNullableNumber(trade.ask_account_pnl),
   bid_account_pnl: toNullableNumber(trade.bid_account_pnl),
 })
+
+export const convertAggregatedTrade = (trade: CodegenedAggregatedTrade): AggregatedTrade => ({
+  ...trade,
+  size: Number(trade.size),
+  usd_amount: Number(trade.usd_amount),
+  closed_size: toNullableNumber(trade.closed_size),
+  closed_usd_amount: toNullableNumber(trade.closed_usd_amount),
+  pnl: toNullableNumber(trade.pnl),
+  average_price: Number(trade.average_price),
+  fee: Number(trade.fee),
+  integrator_fee: Number(trade.integrator_fee),
+  position_size_before: Number(trade.position_size_before),
+  entry_quote_before: Number(trade.entry_quote_before),
+})
+
+export const getAggregatedTradeKey = (trade: Pick<AggregatedTrade, 'first_trade_id'>) =>
+  trade.first_trade_id
+
+export const upsertAggregatedTrades = (
+  current: Record<string, AggregatedTrade>,
+  trades: AggregatedTrade[],
+) => {
+  const next = { ...current }
+  for (const trade of trades) {
+    const key = getAggregatedTradeKey(trade)
+    const existing = next[key]
+    if (!existing || Number(trade.last_trade_id) >= Number(existing.last_trade_id)) {
+      next[key] = trade
+    }
+  }
+  return next
+}
 
 export const convertOrder = (order: CodegenedOrder): Order => ({
   ...order,

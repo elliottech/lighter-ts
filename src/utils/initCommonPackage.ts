@@ -11,10 +11,15 @@ import { sha256, type Sha256 } from '../lib/sha256'
 import { websocketConfig, type WebsocketConfig } from '../ws-sub-store/websocketConfig'
 import { errorReporting, type CaptureException } from '../lib/errorReporting'
 import { errorToast, type ShowToastFromError } from '../lib/errorToast'
+import { toast, type Toast } from '../lib/toast'
 import type { Signers } from '../types/signers'
 import type { Platform } from '../types/Platform'
 import { type Apis, apis } from '../lib/apis'
-import { type GenerateClientOrderIndex, transactionConfig } from '../lib/transactionConfig'
+import {
+  type GenerateClientOrderIndex,
+  type SendTxTransport,
+  transactionConfig,
+} from '../lib/transactionConfig'
 import { restApiConfig } from '../lib/restApiConfig'
 import { rpcConfig } from '../lib/rpcConfig'
 import { useLighterStore } from '../store/useLighterStore'
@@ -32,6 +37,7 @@ type InitCommonPackageParams = {
     Partial<Pick<WebsocketConfig, 'boEnabled'>>
   captureException: CaptureException
   showToastFromError: ShowToastFromError
+  toast: Toast
   signers: Signers
   getApiKeyIndex: () => number
   getPlatform: () => Platform
@@ -40,6 +46,8 @@ type InitCommonPackageParams = {
   rpcToken: string | null
   restApiBase?: string
   skipNonce?: boolean
+  sendTxTransport?: SendTxTransport
+  onWsTxRejected?: (code: number) => void
   fallbacks: Fallbacks | TokensOnlyFallbacks | null
 }
 
@@ -52,6 +60,7 @@ export const initCommonPackage = ({
   websocketConfigParam,
   captureException: captureExceptionImpl,
   showToastFromError,
+  toast: toastImpl,
   signers,
   getApiKeyIndex,
   getPlatform,
@@ -60,6 +69,8 @@ export const initCommonPackage = ({
   rpcToken,
   restApiBase,
   skipNonce = false,
+  sendTxTransport = 'rest',
+  onWsTxRejected,
   fallbacks,
 }: InitCommonPackageParams) => {
   persistence.setItem = setItem
@@ -75,12 +86,15 @@ export const initCommonPackage = ({
   websocketConfig.boEnabled = websocketConfigParam.boEnabled ?? false
   errorReporting.captureException = captureExceptionImpl
   errorToast.showToastFromError = showToastFromError
+  Object.assign(toast, toastImpl)
   transactionConfig.signers = signers
   transactionConfig.isRegistered = isRegistered
   transactionConfig.getApiKeyIndex = getApiKeyIndex
   transactionConfig.getPlatform = getPlatform
   transactionConfig.generateClientOrderIndex = generateClientOrderIndex
   transactionConfig.skipNonce = skipNonce
+  transactionConfig.sendTxTransport = sendTxTransport
+  transactionConfig.onWsTxRejected = onWsTxRejected
 
   const envFallbacks = fallbacks?.env === env ? fallbacks : null
   fallbackData.tokens = envFallbacks?.tokens ?? null

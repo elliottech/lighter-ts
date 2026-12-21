@@ -2,6 +2,7 @@
 import { marginPercentageToFraction } from '../../formulas/marginPercentageToFraction'
 import { toNullableNumber } from '../../utils/common'
 import { roundNumber } from '../../utils/precision'
+import { convertAggregatedTrade } from '../../utils/restApiConversion'
 import type { WsMessage } from '../types/WsMessage'
 
 const transformOrderbookItem = (item: any) => {
@@ -435,6 +436,10 @@ export const transformWsMessage = (data: any): WsMessage => {
       break
     case 'update/account_all_trades':
       transformUpdateAccountTradesMessage(data)
+      break
+    case 'subscribed/account_aggregated_trades':
+    case 'update/account_aggregated_trades':
+      data.trades = data.trades?.map(convertAggregatedTrade) ?? []
       break
     case 'subscribed/account_all_positions_fe':
       transformSubscribedPositionsMessage(data)

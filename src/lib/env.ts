@@ -63,31 +63,3 @@ export const getRelayDepository = () =>
   isRobinhoodEnv()
     ? ({ chainId: 'robinhood-lighter', accountIndex: 33627 } as const)
     : ({ chainId: 'lighter', accountIndex: 731033 } as const)
-
-const INSTANCE_KEY_ALIASES: Record<string, string> = { robinhood: 'rh' }
-
-/** Prefix of the locize keys an instance overrides, from the env name: `rh_` for `robinhood-*`. */
-export const instanceKeyPrefixOf = (env: Env) => {
-  const instance = /^(.+)-(mainnet|testnet)$/.exec(env ?? '')?.[1]
-  return instance ? `${INSTANCE_KEY_ALIASES[instance] ?? instance}_` : ''
-}
-
-/**
- * Prefix of the locize keys an env reads its announcements, banners and maintenance from: the env
- * name, after the instance prefix for an instance (`mainnet_`, `staging_`, `rh_testnet_`).
- */
-export const envKeyPrefixOf = (env: Env) => {
-  const network = /(mainnet|testnet)$/.exec(env ?? '')?.[1] ?? env
-  return `${instanceKeyPrefixOf(env)}${network}_`
-}
-
-export const getEnvKeyPrefix = () => envKeyPrefixOf(currentEnv.env)
-
-/**
- * Locize keys of the maintenance timer and the maintenance page body.
- * Takes the env explicitly for the strategies server, which reads them before initCommonPackage.
- */
-export const getMaintenanceKeysOf = (env: Env): { timer: string; body: string } => {
-  const prefix = envKeyPrefixOf(env)
-  return { timer: `${prefix}maintenance_timer`, body: `${prefix}maintenance_scheduled_body` }
-}

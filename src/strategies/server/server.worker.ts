@@ -23,6 +23,7 @@ import {
   getWorkerApiKeyIndex,
   isApikeysRejection,
   isSignerKeyRejection,
+  isSignerKeyRejectionCode,
   isWorkerRegistered,
 } from '../worker/workerAuth'
 import {
@@ -163,6 +164,11 @@ initCommonPackage({
   },
   captureException: captureWorkerException,
   showToastFromError: notImplemented('showToastFromError'),
+  toast: {
+    success: notImplemented('toast.success'),
+    warning: notImplemented('toast.warning'),
+    error: notImplemented('toast.error'),
+  },
   signers: serverSigners,
   getApiKeyIndex: getWorkerApiKeyIndex,
   getPlatform: () => Platform.PlatformStrategiesServer,
@@ -170,6 +176,10 @@ initCommonPackage({
   isRegistered: isWorkerRegistered,
   rpcToken: null,
   skipNonce: true,
+  sendTxTransport: 'ws',
+  onWsTxRejected: (code) => {
+    if (isSignerKeyRejectionCode(code)) onRequestRejected()
+  },
 })
 
 useStrategyStore.subscribe(

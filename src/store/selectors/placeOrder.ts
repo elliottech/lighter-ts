@@ -329,6 +329,15 @@ export const selectShowPriceProtectionWarning = createSelector(
   ),
 )
 
+export const selectClosePositionRequiresRiskConfirm = createSelector(
+  [selectVeryHighSlippage, selectVeryHighSpread, selectShowPriceProtectionWarning],
+  createTracking(
+    'selectClosePositionRequiresRiskConfirm',
+    (veryHighSlippage, veryHighSpread, showPriceProtectionWarning) =>
+      veryHighSlippage || veryHighSpread || showPriceProtectionWarning,
+  ),
+)
+
 export const selectFlipsOppositeSidePosition = createSelector(
   [
     selectIsShort,

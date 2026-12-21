@@ -2,7 +2,7 @@ import type { ApprovedIntegrator, SystemConfig } from 'zklighter-perps'
 
 import type { FeePercentages } from '../store/selectors/fees'
 import type { IntegratorFees } from '../types/order'
-import type { UserTier } from '../types/user-tiers'
+import type { AccountUserTier } from '../types/user-tiers'
 import { getFeePercentage } from './fees'
 import { formatPercentage } from './formatting'
 
@@ -35,8 +35,7 @@ export type PaidActionFeeConfig = Pick<
 export const arePaidActionFeesEnabled = (config: PaidActionFeeConfig) =>
   (config.fee_collector_account_index ?? 0) > 0
 
-// An unknown tier counts as free, matching the rest of the app
-export const isFreePlanTier = (userTier: UserTier) => !userTier || userTier === 'standard'
+export const isFreePlanTier = (userTier: AccountUserTier) => !userTier || userTier === 'standard'
 
 /**
  * The fees a paid action (RFQ, Chase, Advanced TWAP) carries for this tier, or
@@ -44,7 +43,7 @@ export const isFreePlanTier = (userTier: UserTier) => !userTier || userTier === 
  * Single source of truth for the order builders and the fee rows alike.
  */
 export const getPaidActionIntegratorFees = (
-  userTier: UserTier,
+  userTier: AccountUserTier,
   config: PaidActionFeeConfig,
 ): IntegratorFees | undefined =>
   arePaidActionFeesEnabled(config) && isFreePlanTier(userTier)

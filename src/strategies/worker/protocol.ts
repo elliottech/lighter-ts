@@ -1,5 +1,7 @@
-import type { ApiKeyKeyTypeEnum } from 'zklighter-perps'
+import type { ApiKeyKeyTypeEnum, SystemConfig } from 'zklighter-perps'
 
+import type { PerpsOrderBookDetail, SpotOrderBookDetail } from '../../types/compatibility'
+import type { AccountUserTier } from '../../types/user-tiers'
 import type {
   ChaseResumeState,
   EngineEvent,
@@ -45,6 +47,14 @@ export interface WorkerSigner {
   keyType?: ApiKeyKeyTypeEnum
 }
 
+/** Pre-loaded store data from the main thread to skip cold-boot REST fetches. */
+export interface WorkerSeedData {
+  systemConfig?: SystemConfig
+  userTier?: AccountUserTier
+  spotOrderBookMetas?: Record<string, SpotOrderBookDetail>
+  perpsOrderBookMetas?: Record<string, PerpsOrderBookDetail>
+}
+
 /**
  * Posted once, straight after spawn and ahead of the buffered messages; a null
  * signer leaves the worker unauthenticated.
@@ -54,6 +64,7 @@ export type WorkerAuthMessage = {
   signer: WorkerSigner | null
   /** Pools and the insurance fund are billed as premium, as on main. */
   isPoolAccount: boolean
+  seed?: WorkerSeedData
 }
 
 /** Sent once when the worker's wasm + common package init settles. */

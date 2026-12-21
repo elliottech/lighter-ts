@@ -38,8 +38,6 @@ export const selectTakeProfit = (state: PlaceOrderSlice) => state.takeProfit
 
 export const selectScaleInputValue = (state: PlaceOrderSlice) => state.scale
 
-export const selectIsInputLocked = (state: PlaceOrderSlice) => state.isInputLocked
-
 export const selectIsTwap = createSelector(
   [selectOrderType],
   createTracking('selectIsTwap', (orderType) => orderType === OrderType.Twap),

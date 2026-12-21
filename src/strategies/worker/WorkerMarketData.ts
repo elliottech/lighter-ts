@@ -68,11 +68,18 @@ export class WorkerMarketData implements MarketDataSource {
       (detail) =>
         pick({ ...detail, ...getDisplayDecimals(detail) }, PERPS_OB_FIELDS) as PerpsOrderBookDetail,
     )
-    for (const meta of spotMetas) this.setMarket(meta)
-    for (const meta of perpsMetas) this.setMarket(meta)
+    this.seedMarketMetas(keyBy(spotMetas, 'market_id'), keyBy(perpsMetas, 'market_id'))
+  }
+
+  seedMarketMetas(
+    spotOrderBookMetas: Record<string, SpotOrderBookDetail>,
+    perpsOrderBookMetas: Record<string, PerpsOrderBookDetail>,
+  ): void {
+    for (const meta of Object.values(spotOrderBookMetas)) this.setMarket(meta)
+    for (const meta of Object.values(perpsOrderBookMetas)) this.setMarket(meta)
     useLighterStore.setState({
-      spotOrderBookMetas: keyBy(spotMetas, 'market_id'),
-      perpsOrderBookMetas: keyBy(perpsMetas, 'market_id'),
+      spotOrderBookMetas,
+      perpsOrderBookMetas,
       orderBookMetasLoaded: true,
       // No strategy reads asset balances, so the worker loads no asset metas.
       assetMetasLoaded: true,

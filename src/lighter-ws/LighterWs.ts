@@ -10,11 +10,12 @@ class LighterWs implements LighterWsInterface {
   private webSocket: WebSocket | null = null
 
   constructor(params: LighterWsContructorParams) {
+    const readonlyParam = params.readonly === false ? '' : '&readonly=true'
     const webSocket = new WebSocket(
       joinBaseUrl(
         params.baseUrl,
         '',
-        `encoding=${params.encoding}&readonly=true` +
+        `encoding=${params.encoding}${readonlyParam}` +
           (params.auth ? `&auth=${params.auth.token}` : '') +
           (params.server ? `&server=${params.server}` : params.auth ? '&server=auth' : ''),
       ),
@@ -86,7 +87,17 @@ class LighterWs implements LighterWsInterface {
     webSocket.close()
   }
   sendMessage(message: SendWsMessage): void {
+    if (message.type === 'jsonapi/sendtx') {
+      const { id, tx_type, tx_info } = message.data
+      this.webSocket?.send(
+        `{"type":"jsonapi/sendtx","data":{"id":${JSON.stringify(id)},"tx_type":${JSON.stringify(tx_type)},"tx_info":${tx_info}}}`,
+      )
+      return
+    }
     this.webSocket?.send(JSON.stringify(message))
+  }
+  isOpen(): boolean {
+    return this.webSocket?.readyState === WebSocket.OPEN
   }
 }
 

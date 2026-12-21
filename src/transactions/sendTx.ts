@@ -1,3 +1,4 @@
+import type { RespSendTx } from 'zklighter-perps'
 import {
   TX_LOOKUP_ATTEMPTS,
   TX_LOOKUP_RETRY_DELAY,
@@ -15,7 +16,13 @@ import type { TxResponse } from '../types/order'
 import type { TxTypes } from '../types/user'
 import { hasCodegenResponse, parseErrorFromCodegen } from '../utils/parseErrorFromCodegen'
 import { parseRequestBodyToFormData } from '../utils/parseRequestBodyToFormData'
+import { useWsSubStore } from '../ws-sub-store/useWsSubStore'
 import { subscribeToAccountTx, unsubscribeToAccountTx } from '../ws-sub-store/utils'
+import {
+  isWsTxDisconnectedError,
+  isWsTxNotSentError,
+  sendTxViaWs,
+} from '../ws-sub-store/wsTxClient'
 import { getNonce } from './getNonce'
 
 export const INVALID_NONCE_CODE = 21104
@@ -37,10 +44,14 @@ export class TxTimeoutError extends Error {
 export const isTxTimeoutError = (error: unknown): error is TxTimeoutError =>
   error instanceof TxTimeoutError
 
-const ORDER_COUNT_LIMIT_CODES = new Set([21717, 21718, 21719, 21720])
+// Both apps show a dedicated toast for these.
+const ORDER_COUNT_LIMIT_CODES = [21717, 21718, 21719, 21720]
 
-const isOrderCountLimitError = (error: Error) =>
-  error instanceof ApiError && error.code !== undefined && ORDER_COUNT_LIMIT_CODES.has(error.code)
+// Expected rejections the user already sees, so they are not reported.
+const UNREPORTED_CODES = new Set([...ORDER_COUNT_LIMIT_CODES, 20558, 21739])
+
+const isUnreportedError = (error: Error) =>
+  error instanceof ApiError && error.code !== undefined && UNREPORTED_CODES.has(error.code)
 
 export const handleTxError = (
   error: string | Error,
@@ -48,7 +59,7 @@ export const handleTxError = (
   additionalTags?: Record<string, string | number>,
 ) => {
   const errorObj = typeof error === 'string' ? new Error(error) : error
-  if (!isOrderCountLimitError(errorObj)) {
+  if (!isUnreportedError(errorObj)) {
     errorReporting.captureException(errorObj, { tags: { txHash, ...additionalTags } })
   }
   return errorObj
@@ -119,7 +130,21 @@ export const lookupTxWithRetry = async (
 
 export const handleAndSendTxResponse = (txType: TxTypes, { txHash, txInfo }: TxResponse) =>
   new Promise<Tx>((resolve, reject) => {
-    const timeoutId = setTimeout(async () => {
+    let settled = false
+    let lookupStarted = false
+
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeoutId)
+      unsubscribeToAccountTx(callback)
+      fn()
+    }
+
+    const settleByLookup = async () => {
+      if (settled || lookupStarted) return
+      lookupStarted = true
+      clearTimeout(timeoutId)
       unsubscribeToAccountTx(callback)
 
       try {
@@ -128,15 +153,23 @@ export const handleAndSendTxResponse = (txType: TxTypes, { txHash, txInfo }: TxR
         )
         const { isSuccess, error } = checkTxStatus(tx, txHash)
 
-        if (isSuccess) {
-          resolve(tx)
-        } else {
-          reject(error)
-        }
+        finish(() => {
+          if (isSuccess) {
+            resolve(tx)
+          } else {
+            reject(error)
+          }
+        })
       } catch {
-        const timeoutError = handleTxError(new TxTimeoutError(txHash), txHash)
-        reject(timeoutError)
+        finish(() => {
+          const timeoutError = handleTxError(new TxTimeoutError(txHash), txHash)
+          reject(timeoutError)
+        })
       }
+    }
+
+    const timeoutId = setTimeout(() => {
+      void settleByLookup()
     }, TX_TIMEOUT)
 
     const callback = (tx: Tx) => {
@@ -146,43 +179,104 @@ export const handleAndSendTxResponse = (txType: TxTypes, { txHash, txInfo }: TxR
         return
       }
 
-      clearTimeout(timeoutId)
-      unsubscribeToAccountTx(callback)
+      finish(() => {
+        try {
+          const { isSuccess, error } = checkTxStatus(tx, txHash)
 
-      try {
-        const { isSuccess, error } = checkTxStatus(tx, txHash)
-
-        if (isSuccess) {
-          resolve(tx)
-        } else {
-          reject(error)
+          if (isSuccess) {
+            resolve(tx)
+          } else {
+            reject(error)
+          }
+        } catch (e) {
+          reject(e)
         }
-      } catch (e) {
-        reject(e)
-      }
+      })
     }
 
     subscribeToAccountTx(callback)
 
-    const reqBody = { tx_type: txType, tx_info: txInfo, price_protection: false }
+    const sendRest = () => {
+      const reqBody = { tx_type: txType, tx_info: txInfo, price_protection: false }
 
-    apis.transactionApi
-      .sendTx(reqBody, { body: parseRequestBodyToFormData(reqBody) })
-      .catch((e) => {
-        // Without a response the tx may still have reached the server, so the
-        // by-hash lookup after TX_TIMEOUT settles it instead.
-        if (!hasCodegenResponse(e)) return
+      apis.transactionApi
+        .sendTx(reqBody, { body: parseRequestBodyToFormData(reqBody) })
+        .catch((e) => {
+          // Without a response the tx may still have reached the server, so the
+          // by-hash lookup after TX_TIMEOUT settles it instead.
+          if (settled || !hasCodegenResponse(e)) return
 
-        clearTimeout(timeoutId)
-        unsubscribeToAccountTx(callback)
+          return parseErrorFromCodegen(e)
+            .then(({ message, code }) =>
+              finish(() => reject(handleTxError(new ApiError(message, code), txHash, { message }))),
+            )
+            .catch((err) => finish(() => reject(err)))
+        })
+    }
 
-        return parseErrorFromCodegen(e)
-          .then(({ message, code }) =>
-            reject(handleTxError(new ApiError(message, code), txHash, { message })),
-          )
-          .catch(reject)
-      })
+    const ws = transactionConfig.sendTxTransport === 'ws' ? useWsSubStore.getState().ws : null
+    if (!ws) {
+      sendRest()
+      return
+    }
+
+    sendTxViaWs(ws, txType, txInfo).catch((e: unknown) => {
+      if (settled) return
+      if (isWsTxNotSentError(e)) {
+        sendRest()
+        return
+      }
+      if (isWsTxDisconnectedError(e)) {
+        void settleByLookup()
+        return
+      }
+      if (e instanceof ApiError) {
+        if (e.code !== undefined) transactionConfig.onWsTxRejected?.(e.code)
+        finish(() => reject(handleTxError(e, txHash, { message: e.message })))
+        return
+      }
+      finish(() => reject(e))
+    })
   })
+
+const accountWsSendQueues = new Map<number, Promise<void>>()
+
+// Serializes `getNonce -> sign -> dispatch` per account when sending over WS,
+// releasing the queue as soon as the frame is written to the socket (without
+// waiting for the WS ack or L2 execution) so concurrent calls stay strictly
+// FIFO on the wire and in nonce order.
+export const enqueueWsSignAndDispatch = <T>(
+  accountIndex: number,
+  signAndDispatch: () => Promise<{ execution: Promise<T> }>,
+): Promise<T> => {
+  if (transactionConfig.sendTxTransport !== 'ws') {
+    return signAndDispatch().then(({ execution }) => execution)
+  }
+
+  const prev = accountWsSendQueues.get(accountIndex) ?? Promise.resolve()
+  let releaseQueue: () => void
+  const next = new Promise<void>((resolve) => {
+    releaseQueue = resolve
+  })
+  accountWsSendQueues.set(accountIndex, next)
+
+  const cleanup = () => {
+    if (accountWsSendQueues.get(accountIndex) === next) {
+      accountWsSendQueues.delete(accountIndex)
+    }
+    releaseQueue()
+  }
+
+  return prev
+    .then(async () => {
+      try {
+        return await signAndDispatch()
+      } finally {
+        cleanup()
+      }
+    })
+    .then(({ execution }) => execution)
+}
 
 // In skip-nonce mode a tx can lose a nonce race: concurrent txs on the same
 // account get processed out of order and the backend advances the nonce floor
@@ -195,11 +289,12 @@ export const sendWithNonceRetry = async (
   sign: (nonce: number) => Promise<TxResponse>,
 ): Promise<Tx> => {
   for (let attempt = 0; ; attempt++) {
-    const nonce = await getNonce(accountIndex)
-    const txResponse = await sign(nonce)
-
     try {
-      return await handleAndSendTxResponse(txType, txResponse)
+      return await enqueueWsSignAndDispatch(accountIndex, async () => {
+        const nonce = await getNonce(accountIndex)
+        const txResponse = await sign(nonce)
+        return { execution: handleAndSendTxResponse(txType, txResponse) }
+      })
     } catch (e) {
       const isInvalidNonce = e instanceof ApiError && e.code === INVALID_NONCE_CODE
       if (!transactionConfig.skipNonce || !isInvalidNonce || attempt >= MAX_NONCE_RETRIES) {
@@ -221,20 +316,79 @@ const getChangePubKeyErrorTags = (txInfo: string): Record<string, number> => {
   return { AccountIndex, ApiKeyIndex, Nonce, ExpiredAt }
 }
 
-export const sendTx = async (txType: TxTypes, { txHash, txInfo }: TxResponse) => {
+const reportAndThrowSendTxError = (
+  message: string,
+  code: number | undefined,
+  txHash: string,
+  txInfo: string,
+): never => {
+  let extraTags: Record<string, string | number> =
+    code !== undefined ? { message, code } : { message }
+  if (code === 21504 || code === 21120) {
+    extraTags = { ...extraTags, ...getChangePubKeyErrorTags(txInfo) }
+  }
+  const error = handleTxError(new ApiError(message, code), txHash, extraTags)
+  throw error
+}
+
+const sendTxViaRest = async (txType: TxTypes, { txHash, txInfo }: TxResponse) => {
   const reqBody = { tx_type: txType, tx_info: txInfo, price_protection: false }
   try {
     return await apis.transactionApi.sendTx(reqBody, {
       body: parseRequestBodyToFormData(reqBody),
     })
   } catch (e) {
-    return parseErrorFromCodegen(e).then(({ message, code }) => {
-      let extraTags: Record<string, string | number> = { message, code }
-      if (code === 21504 || code === 21120) {
-        extraTags = { ...extraTags, ...getChangePubKeyErrorTags(txInfo) }
+    return parseErrorFromCodegen(e).then(({ message, code }) =>
+      reportAndThrowSendTxError(message, code, txHash, txInfo),
+    )
+  }
+}
+
+export const sendTx = async (txType: TxTypes, txResponse: TxResponse): Promise<RespSendTx> => {
+  const { txHash, txInfo } = txResponse
+  const ws = transactionConfig.sendTxTransport === 'ws' ? useWsSubStore.getState().ws : null
+  if (!ws) {
+    return sendTxViaRest(txType, txResponse)
+  }
+
+  try {
+    const resp = await sendTxViaWs(ws, txType, txInfo)
+    return {
+      code: resp.code,
+      tx_hash: resp.tx_hash,
+      predicted_execution_time_ms: resp.predicted_execution_time_ms ?? 0,
+      volume_quota_remaining: resp.volume_quota_remaining ?? 0,
+      remaining_send_tx: resp.remaining_send_tx ?? 0,
+      remaining_cancel_tx: resp.remaining_cancel_tx ?? 0,
+    }
+  } catch (e: unknown) {
+    if (isWsTxNotSentError(e)) {
+      return sendTxViaRest(txType, txResponse)
+    }
+    if (isWsTxDisconnectedError(e)) {
+      let tx: Tx
+      try {
+        tx = await lookupTxWithRetry(txHash, (signal) =>
+          apis.transactionApi.tx({ by: 'hash', value: txHash }, { signal }),
+        )
+      } catch {
+        throw handleTxError(new TxTimeoutError(txHash), txHash)
       }
-      const error = handleTxError(new ApiError(message, code), txHash, extraTags)
-      throw error
-    })
+      const { isSuccess, error } = checkTxStatus(tx, txHash)
+      if (!isSuccess) throw error
+      return {
+        code: 200,
+        tx_hash: txHash,
+        predicted_execution_time_ms: 0,
+        volume_quota_remaining: 0,
+        remaining_send_tx: 0,
+        remaining_cancel_tx: 0,
+      }
+    }
+    if (e instanceof ApiError) {
+      if (e.code !== undefined) transactionConfig.onWsTxRejected?.(e.code)
+      return reportAndThrowSendTxError(e.message, e.code, txHash, txInfo)
+    }
+    throw e
   }
 }

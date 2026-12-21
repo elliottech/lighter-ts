@@ -17,6 +17,7 @@ import { USDC_ASSET_ID } from '../orderbook/selectors'
 import type { Position } from '../types'
 import { useLighterStore } from '../useLighterStore'
 import {
+  selectClosePositionRequiresRiskConfirm,
   selectFlipsOppositeSidePosition,
   selectIsFairPriceMissing,
   selectIsMarketOrderFairPriceMissing,
@@ -58,6 +59,7 @@ const read = (direction: OrderDirections, orderType: OrderType = OrderType.Marke
     veryHighSlippage: selectVeryHighSlippage(state, params),
     veryHighSpread: selectVeryHighSpread(state, params),
     showPriceProtectionWarning: selectShowPriceProtectionWarning(state, params),
+    closeRequiresRiskConfirm: selectClosePositionRequiresRiskConfirm(state, params),
   }
 }
 
@@ -100,6 +102,50 @@ describe('market order price protection', () => {
     setMarket({ asks: [{ price: 150, size: 10 }], bids: [] })
 
     expect(read(OrderDirections.Long, OrderType.Twap).showPriceProtectionWarning).toBe(false)
+  })
+})
+
+describe('close position risk confirm', () => {
+  beforeEach(() => {
+    useLighterStore.setState({ orderBook: null, perpsMarketsStats: {} })
+  })
+
+  it('is false when the book trades near mark', () => {
+    setMarket({ asks: [{ price: 100.5, size: 10 }], bids: [{ price: 99.5, size: 10 }] })
+
+    expect(read(OrderDirections.Long).closeRequiresRiskConfirm).toBe(false)
+  })
+
+  it('is true for a price far from mark', () => {
+    setMarket({ asks: [{ price: 150, size: 10 }], bids: [] })
+
+    const result = read(OrderDirections.Long)
+    expect(result.veryHighSlippage).toBe(false)
+    expect(result.veryHighSpread).toBe(false)
+    expect(result.showPriceProtectionWarning).toBe(true)
+    expect(result.closeRequiresRiskConfirm).toBe(true)
+  })
+
+  it('is true for very high slippage', () => {
+    setMarket({
+      asks: [
+        { price: 100.5, size: 0.1 },
+        { price: 115, size: 10 },
+      ],
+      bids: [{ price: 99.5, size: 10 }],
+    })
+
+    const result = read(OrderDirections.Long)
+    expect(result.veryHighSlippage).toBe(true)
+    expect(result.closeRequiresRiskConfirm).toBe(true)
+  })
+
+  it('is true for a spread above the max slippage', () => {
+    setMarket({ asks: [{ price: 110, size: 10 }], bids: [{ price: 90, size: 10 }] })
+
+    const result = read(OrderDirections.Long)
+    expect(result.veryHighSpread).toBe(true)
+    expect(result.closeRequiresRiskConfirm).toBe(true)
   })
 })
 

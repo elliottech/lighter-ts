@@ -91,13 +91,15 @@ export interface AdvancedTwapConfig {
   /** Child-order style. Absent means 'aggressive' (= historical behavior). */
   executionStyle?: TwapExecutionStyle
   /**
-   * Optional price floor for SELLS, in human units. While the reference price
-   * is below it the strategy pauses (defers slices) instead of executing.
+   * Optional price floor for SELLS, in human units. No child order is priced
+   * below it; the part of a market slice that cannot fill at the floor is
+   * failed, and in non-blocking mode never retried.
    */
   minPrice?: number
   /**
-   * Optional price cap for BUYS, in human units. While the reference price is
-   * above it the strategy pauses (defers slices) instead of executing.
+   * Optional price cap for BUYS, in human units. No child order is priced
+   * above it; the part of a market slice that cannot fill at the cap is
+   * failed, and in non-blocking mode never retried.
    */
   maxPrice?: number
   /**
@@ -107,6 +109,29 @@ export interface AdvancedTwapConfig {
    * nothing executes while the index price is unavailable.
    */
   maxIndexPriceDistancePercent?: number
+  /**
+   * Optional override for the max resting-order fraction of `totalSize`.
+   * Absent uses the execution style's default tolerance; `0` disables resting
+   * limit orders (every slice is sent as an IOC market order).
+   */
+  scheduleTolerance?: number
+  /**
+   * Optional override for the stale-slot cutoff window, in milliseconds.
+   * Slots older than `now - staleSliceWindowMs` are marked failed instead of
+   * executed. Absent uses `max(MIN_STALE_SLICE_WINDOW_MS, baseIntervalMs)`.
+   */
+  staleSliceWindowMs?: number
+  /**
+   * When true, each boundary schedules the next slot immediately without
+   * awaiting the current slice's order response. Requires `scheduleTolerance === 0`
+   * and `staleSliceWindowMs < baseIntervalMs`.
+   */
+  nonBlocking?: boolean
+  /**
+   * Optional order kind stamped into `client_order_index`.
+   * Absent uses `StrategyOrderKind.AdvancedTwap`.
+   */
+  strategyOrderKind?: StrategyOrderKind
 }
 
 export type ChunkUnit = 'base' | 'percent' | 'quote'
@@ -153,7 +178,7 @@ export interface IcebergConfig {
  * strategies here and register a factory in worker/factories.ts + UI metadata
  * in catalog.ts.
  */
-export type StrategyKind = 'advanced-twap' | 'chase-limit' | 'iceberg'
+export type StrategyKind = 'advanced-twap' | 'burst' | 'chase-limit' | 'iceberg'
 
 /**
  * Union of every strategy's config. Currently single-member; widen to a
@@ -353,8 +378,8 @@ interface BaseProgress {
   /** Portion of filledBaseAmount filled via resting limit orders. */
   makerBaseAmount: number
   /**
-   * Maker/taker base volume recomputed from the venue's REST trades endpoint
-   * (`getTradesHistory` by order_index, aggregated) each time one of the
+   * Maker/taker base volume recomputed from the venue's REST aggregated trades
+   * endpoint (by order_index_str) each time one of the
    * strategy's orders leaves the book. Maintained by the main-thread
    * StrategyManager — engines never report these, and the store's patch-merge
    * keeps them intact when engine progress events land. Optional: absent on
@@ -425,9 +450,13 @@ export type ChaseLimitStrategyRecord = StrategyRecord<LimitChaseConfig, ChaseLim
 
 export type IcebergStrategyRecord = StrategyRecord<IcebergConfig, IcebergProgress>
 
-/** Narrow a generic record to an Advanced-TWAP record by its kind. */
+/** Burst runs on the Advanced TWAP engine, with its config and progress. */
+export const isTwapEngineKind = (kind: StrategyKind): boolean =>
+  kind === 'advanced-twap' || kind === 'burst'
+
+/** Narrow a generic record to one run by the Advanced TWAP engine. */
 export const isTwapRecord = (record: StrategyRecord): record is TwapStrategyRecord =>
-  record.kind === 'advanced-twap'
+  isTwapEngineKind(record.kind)
 
 export type EngineEvent =
   | { type: 'progress'; progress: StrategyProgress }

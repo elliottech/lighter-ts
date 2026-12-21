@@ -27,6 +27,12 @@ describe('parseServerInput', () => {
     expect(parse({ kind: 'remove', id: 'chase-1' })()).toEqual({ kind: 'remove', id: 'chase-1' })
   })
 
+  it('accepts a burst start', () => {
+    const burst = { ...start, id: 'burst-1', strategyKind: 'burst' }
+
+    expect(parseServerInput(JSON.stringify(burst))).toEqual(burst)
+  })
+
   it('accepts a refreshTier without an id, dropping extra fields', () => {
     expect(parse({ kind: 'refreshTier', id: 1 })()).toEqual({ kind: 'refreshTier' })
     expect(parseWorkerInput(JSON.stringify({ kind: 'refreshTier' }))).toEqual({
